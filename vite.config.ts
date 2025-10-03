@@ -1,0 +1,30 @@
+import { sveltekit } from '@sveltejs/kit/vite';
+import { defineConfig, loadEnv } from 'vite';
+
+export default defineConfig(({ mode }) => {
+	// Load environment variables
+	const env = loadEnv(mode, process.cwd(), '');
+	
+	return {
+		plugins: [sveltekit()],
+		define: {
+			global: 'globalThis',
+			// Make environment variables available
+			'process.env.SMTP_HOST': JSON.stringify(env.SMTP_HOST),
+			'process.env.SMTP_PORT': JSON.stringify(env.SMTP_PORT),
+			'process.env.SMTP_USER': JSON.stringify(env.SMTP_USER),
+			'process.env.SMTP_PASS': JSON.stringify(env.SMTP_PASS),
+			'process.env.POSTGRES_HOST': JSON.stringify(env.POSTGRES_HOST),
+			'process.env.POSTGRES_PORT': JSON.stringify(env.POSTGRES_PORT),
+			'process.env.POSTGRES_DB': JSON.stringify(env.POSTGRES_DB),
+			'process.env.POSTGRES_USER': JSON.stringify(env.POSTGRES_USER),
+			'process.env.POSTGRES_PASSWORD': JSON.stringify(env.POSTGRES_PASSWORD),
+		},
+		ssr: {
+			external: ['pg', 'pg-native']
+		},
+		optimizeDeps: {
+			exclude: ['pg', 'pg-native']
+		}
+	};
+});
