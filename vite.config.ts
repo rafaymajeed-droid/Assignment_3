@@ -23,6 +23,7 @@ export default defineConfig(({ mode }) => {
 			'process.env.POSTGRES_DB': JSON.stringify(env.POSTGRES_DB),
 			'process.env.POSTGRES_USER': JSON.stringify(env.POSTGRES_USER),
 			'process.env.POSTGRES_PASSWORD': JSON.stringify(env.POSTGRES_PASSWORD),
+			'process.env.GOOGLE_GENERATIVE_AI_API_KEY': JSON.stringify(env.GOOGLE_GENERATIVE_AI_API_KEY),
 		},
 		ssr: {
 			external: ['pg', 'pg-native']
