@@ -50,6 +50,7 @@
 	let conversations: Conversation[] = data.conversations || [];
 	let messages: Message[] = [];
 	let selectedConversation: Conversation | null = null;
+	let refreshingConversations = false;
 	
 	// Edit message state
 	let editingMessageId: string | null = null;
@@ -66,6 +67,8 @@
 	// Focus input on mount
 	onMount(() => {
 		inputRef?.focus();
+		// Refresh conversations list to ensure we have the latest data
+		loadConversations();
 	});
 	
 	// Start a new chat
@@ -186,6 +189,7 @@
 	// Load conversations from server
 	async function loadConversations() {
 		try {
+			refreshingConversations = true;
 			const response = await fetch('/api/conversations');
 			if (response.ok) {
 				const data = await response.json();
@@ -193,6 +197,8 @@
 			}
 		} catch (err) {
 			console.error('Error loading conversations:', err);
+		} finally {
+			refreshingConversations = false;
 		}
 	}
 	
@@ -381,12 +387,30 @@
 		
 		<!-- Conversations List -->
 		<div class="flex-1 overflow-y-auto p-6">
-			<h2 class="text-sm font-medium text-gray-600 dark:text-gray-400 mb-4 flex items-center">
-				<svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-					<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path>
-				</svg>
-				Recent Conversations
-			</h2>
+			<div class="flex items-center justify-between mb-4">
+				<h2 class="text-sm font-medium text-gray-600 dark:text-gray-400 flex items-center">
+					<svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+						<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path>
+					</svg>
+					Recent Conversations
+				</h2>
+				<button
+					on:click={loadConversations}
+					disabled={refreshingConversations}
+					class="p-2 rounded-lg hover:bg-white/50 dark:hover:bg-gray-700/50 transition-colors duration-200 group disabled:opacity-50 disabled:cursor-not-allowed"
+					title="Refresh conversations"
+				>
+					{#if refreshingConversations}
+						<svg class="w-4 h-4 text-blue-600 dark:text-blue-400 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+						</svg>
+					{:else}
+						<svg class="w-4 h-4 text-gray-500 dark:text-gray-400 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+						</svg>
+					{/if}
+				</button>
+			</div>
 			{#if conversations.length === 0}
 				<div class="text-center py-8">
 					<div class="w-16 h-16 bg-gray-100 dark:bg-gray-700 rounded-2xl flex items-center justify-center mx-auto mb-4">
