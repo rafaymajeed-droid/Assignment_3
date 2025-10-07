@@ -3,6 +3,7 @@
 	import { page } from '$app/stores';
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
+	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
 
 	let isLogin = true;
 	let isLoading = false;
@@ -146,6 +147,10 @@
 </svelte:head>
 
 <div class="min-h-screen bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
+	<!-- Theme Toggle -->
+	<div class="absolute top-4 right-4">
+		<ThemeToggle />
+	</div>
 	<div class="sm:mx-auto sm:w-full sm:max-w-md">
 		<!-- Logo and Header -->
 		<div class="text-center">

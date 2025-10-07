@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { marked } from 'marked';
+	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
 	
 	// Type definitions
 	interface PageData {
@@ -450,6 +451,7 @@
 				</div>
 			</div>
 			<div class="flex items-center space-x-4">
+				<ThemeToggle />
 				<span class="text-sm text-gray-600 dark:text-gray-400">Welcome, {data.session.user.name || data.session.user.email}</span>
 				<a href="/dashboard" class="group inline-flex items-center px-4 py-2 text-blue-600 hover:text-blue-700 text-sm font-medium transition-colors">
 					<svg class="w-4 h-4 mr-2 group-hover:-translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
