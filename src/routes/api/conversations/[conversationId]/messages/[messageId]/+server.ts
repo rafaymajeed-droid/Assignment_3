@@ -52,12 +52,9 @@ export const PUT: RequestHandler = async (event) => {
 			return json({ error: 'Only user messages can be edited' }, { status: 403 });
 		}
 		
-		// Update the message with editedAt timestamp
+		// Update the message
 		await db.update(messages)
-			.set({ 
-				content,
-				editedAt: new Date()
-			})
+			.set({ content })
 			.where(eq(messages.id, messageId));
 		
 		// Update conversation's updatedAt timestamp

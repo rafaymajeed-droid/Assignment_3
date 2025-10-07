@@ -73,7 +73,6 @@ export const messages = pgTable('messages', {
 	role: text('role').notNull(), // 'user' or 'assistant'
 	content: text('content').notNull(),
 	createdAt: timestamp('createdAt').defaultNow().notNull(),
-	editedAt: timestamp('editedAt'), // Track when message was last edited
 });
 
 export type User = typeof users.$inferSelect;
