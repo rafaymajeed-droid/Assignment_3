@@ -190,10 +190,16 @@
 	async function loadConversations() {
 		try {
 			refreshingConversations = true;
-			const response = await fetch('/api/conversations');
+			console.log('🔄 Refreshing conversations...');
+			// Add cache-busting parameter to ensure fresh data
+			const response = await fetch(`/api/conversations?t=${Date.now()}`);
 			if (response.ok) {
 				const data = await response.json();
+				console.log('📋 Conversations received:', data.conversations);
 				conversations = data.conversations || [];
+				console.log('✅ Conversations updated:', conversations.length, 'conversations');
+			} else {
+				console.error('❌ Failed to fetch conversations:', response.status);
 			}
 		} catch (err) {
 			console.error('Error loading conversations:', err);
@@ -394,22 +400,42 @@
 					</svg>
 					Recent Conversations
 				</h2>
-				<button
-					on:click={loadConversations}
-					disabled={refreshingConversations}
-					class="p-2 rounded-lg hover:bg-white/50 dark:hover:bg-gray-700/50 transition-colors duration-200 group disabled:opacity-50 disabled:cursor-not-allowed"
-					title="Refresh conversations"
-				>
-					{#if refreshingConversations}
-						<svg class="w-4 h-4 text-blue-600 dark:text-blue-400 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
-						</svg>
-					{:else}
-						<svg class="w-4 h-4 text-gray-500 dark:text-gray-400 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
-						</svg>
+				<div class="flex items-center space-x-2">
+					<button
+						on:click={loadConversations}
+						disabled={refreshingConversations}
+						class="p-2 rounded-lg hover:bg-white/50 dark:hover:bg-gray-700/50 transition-colors duration-200 group disabled:opacity-50 disabled:cursor-not-allowed"
+						title="Refresh conversations"
+					>
+						{#if refreshingConversations}
+							<svg class="w-4 h-4 text-blue-600 dark:text-blue-400 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+								<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+							</svg>
+						{:else}
+							<svg class="w-4 h-4 text-gray-500 dark:text-gray-400 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+								<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+							</svg>
+						{/if}
+					</button>
+					{#if conversations.length > 0}
+						<button
+							on:click={() => {
+								if (confirm('Are you sure you want to clear all conversations from the list? This will not delete them from the database.')) {
+									conversations = [];
+									selectedConversation = null;
+									currentConversationId = null;
+									messages = [];
+								}
+							}}
+							class="p-2 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors duration-200 group"
+							title="Clear conversations list"
+						>
+							<svg class="w-4 h-4 text-gray-500 dark:text-gray-400 group-hover:text-red-600 dark:group-hover:text-red-400 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+								<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+							</svg>
+						</button>
 					{/if}
-				</button>
+				</div>
 			</div>
 			{#if conversations.length === 0}
 				<div class="text-center py-8">
