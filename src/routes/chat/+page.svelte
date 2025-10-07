@@ -28,6 +28,7 @@
 		role: 'user' | 'assistant';
 		content: string;
 		createdAt?: Date;
+		editedAt?: Date;
 	}
 	
 	interface Conversation {
@@ -655,13 +656,22 @@
 								</div>
 							{:else}
 								<!-- Normal Message Display -->
-								<div class="bg-white/90 dark:bg-gray-800/90 backdrop-blur-sm rounded-2xl px-6 py-4 shadow-xl border border-white/20 dark:border-gray-700/50 hover:shadow-2xl transition-all duration-300 group-hover:scale-[1.02]">
+								<div class="bg-white/90 dark:bg-gray-800/90 backdrop-blur-sm rounded-2xl px-6 py-4 shadow-xl border border-white/20 dark:border-gray-700/50 hover:shadow-2xl transition-all duration-300 group-hover:scale-[1.02] {message.editedAt ? 'ring-2 ring-blue-200 dark:ring-blue-800 ring-opacity-50' : ''}">
 									{#if message.role === 'assistant'}
 										<div class="text-sm text-gray-900 dark:text-gray-100 leading-relaxed prose prose-sm dark:prose-invert max-w-none">
 											{@html renderMarkdown(message.content)}
 										</div>
 									{:else}
 										<p class="text-sm whitespace-pre-wrap text-gray-900 dark:text-gray-100 leading-relaxed">{message.content}</p>
+										<!-- Edit indicator for user messages -->
+										{#if message.editedAt}
+											<div class="mt-2 flex items-center text-xs text-gray-500 dark:text-gray-400">
+												<svg class="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+													<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
+												</svg>
+												<span>edited</span>
+											</div>
+										{/if}
 									{/if}
 									
 									<!-- Edit Button (only for user messages) -->

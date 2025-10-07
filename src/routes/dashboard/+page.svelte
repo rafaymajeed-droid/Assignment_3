@@ -92,9 +92,9 @@
 					</p>
 				</div>
 			</div>
-
+					
 			<!-- User Info Card -->
-			{#if $page.data.session?.user}
+					{#if $page.data.session?.user}
 				<div class="max-w-2xl mx-auto mb-12 transform transition-all duration-1000 delay-400 {mounted ? 'translate-y-0 opacity-100' : 'translate-y-8 opacity-0'}">
 					<div class="bg-white/70 dark:bg-gray-800/70 backdrop-blur-sm shadow-xl rounded-2xl p-8 border border-white/20 dark:border-gray-700/50">
 						<div class="flex items-center space-x-4 mb-6">
@@ -180,9 +180,9 @@
 								</div>
 							</div>
 						</div>
-					</div>
-				</div>
-			{/if}
+							</div>
+						</div>
+					{/if}
 
 			<!-- Action Cards -->
 			<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 max-w-6xl mx-auto">
@@ -209,8 +209,8 @@
 				</a>
 
 				<!-- Profile Card -->
-				<a
-					href="/profile"
+						<a
+							href="/profile"
 					class="group bg-white/70 dark:bg-gray-800/70 backdrop-blur-sm shadow-xl rounded-2xl p-8 border border-white/20 dark:border-gray-700/50 hover:shadow-2xl transition-all duration-500 transform hover:-translate-y-2 hover:scale-105"
 				>
 					<div class="text-center">
@@ -228,12 +228,12 @@
 							</svg>
 						</div>
 					</div>
-				</a>
+						</a>
 
 				<!-- Admin Card (if admin) -->
-				{#if ($page.data.session?.user as any)?.role === 'admin'}
-					<a
-						href="/admin"
+						{#if ($page.data.session?.user as any)?.role === 'admin'}
+							<a
+								href="/admin"
 						class="group bg-white/70 dark:bg-gray-800/70 backdrop-blur-sm shadow-xl rounded-2xl p-8 border border-white/20 dark:border-gray-700/50 hover:shadow-2xl transition-all duration-500 transform hover:-translate-y-2 hover:scale-105"
 					>
 						<div class="text-center">
@@ -268,20 +268,20 @@
 							</div>
 						</div>
 					</div>
-				{/if}
+						{/if}
 			</div>
 
 			<!-- Back to Home -->
 			<div class="text-center mt-12">
-				<a
-					href="/"
+						<a
+							href="/"
 					class="inline-flex items-center px-8 py-3 border border-gray-300 text-base font-medium rounded-xl text-gray-700 bg-white/70 backdrop-blur-sm hover:bg-white hover:shadow-lg transition-all duration-300"
-				>
+						>
 					<svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 						<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
 					</svg>
 					Back to Home
-				</a>
+						</a>
 			</div>
 		</div>
 	</div>
