@@ -44,7 +44,15 @@ export const POST: RequestHandler = async (event) => {
 			messages: messageHistory,
 			system: `You are a helpful AI assistant integrated into a user authentication system. 
 			Be friendly, helpful, and professional. Keep responses concise but informative.
-			If asked about the system, you can mention it's a secure authentication platform with OAuth support.`,
+			If asked about the system, you can mention it's a secure authentication platform with OAuth support.
+			
+			IMPORTANT FORMATTING RULES:
+			- When creating tables, use proper markdown table format with | separators
+			- Always make table headers bold using **text** syntax
+			- Use **bold** for important headings, key terms, and emphasis
+			- Use proper markdown formatting for lists, code, and other elements
+			- Ensure tables are properly formatted and readable
+			- When users ask for tables, create well-structured markdown tables with clear headers`,
 		});
 
 		console.log('✅ AI response generated successfully');

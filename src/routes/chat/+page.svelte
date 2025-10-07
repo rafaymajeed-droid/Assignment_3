@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { marked } from 'marked';
 	
 	// Type definitions
 	interface PageData {
@@ -323,6 +324,18 @@
 		}
 	}
 	
+	// Configure marked for better table rendering
+	marked.setOptions({
+		breaks: true,
+		gfm: true,
+		mangle: false
+	});
+
+	// Function to render markdown content
+	function renderMarkdown(content: string): string {
+		return marked(content) as string;
+	}
+
 	// Initialize with welcome message if no conversation is selected
 	onMount(() => {
 		if (messages.length === 0) {
@@ -503,7 +516,13 @@
 							{:else}
 								<!-- Normal Message Display -->
 								<div class="bg-white/90 dark:bg-gray-800/90 backdrop-blur-sm rounded-2xl px-6 py-4 shadow-xl border border-white/20 dark:border-gray-700/50 hover:shadow-2xl transition-all duration-300 group-hover:scale-[1.02]">
-									<p class="text-sm whitespace-pre-wrap text-gray-900 dark:text-gray-100 leading-relaxed">{message.content}</p>
+									{#if message.role === 'assistant'}
+										<div class="text-sm text-gray-900 dark:text-gray-100 leading-relaxed prose prose-sm dark:prose-invert max-w-none">
+											{@html renderMarkdown(message.content)}
+										</div>
+									{:else}
+										<p class="text-sm whitespace-pre-wrap text-gray-900 dark:text-gray-100 leading-relaxed">{message.content}</p>
+									{/if}
 									
 									<!-- Edit Button (only for user messages) -->
 									{#if message.role === 'user' && message.id !== 'welcome'}
