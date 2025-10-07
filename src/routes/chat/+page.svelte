@@ -336,7 +336,7 @@
 	function renderMarkdown(content: string): string {
 		return marked(content) as string;
 	}
-
+	
 	// Initialize with welcome message if no conversation is selected
 	onMount(() => {
 		if (messages.length === 0) {
@@ -421,8 +421,30 @@
 		<!-- User Info -->
 		<div class="p-6 border-t border-white/20 dark:border-gray-700/50">
 			<div class="flex items-center space-x-3">
-				<div class="w-10 h-10 bg-gradient-to-r from-blue-500 to-purple-600 rounded-xl flex items-center justify-center text-white text-sm font-bold">
-					{data.session.user.name ? data.session.user.name.charAt(0).toUpperCase() : data.session.user.email.charAt(0).toUpperCase()}
+				<div class="w-10 h-10 rounded-xl overflow-hidden shadow-lg">
+					{#if data.session.user.image}
+						<img 
+							src={data.session.user.image} 
+							alt="" 
+							class="w-full h-full object-cover"
+							on:error={(e) => {
+								// Fallback to text avatar if image fails to load
+								const target = e.target as HTMLImageElement;
+								const fallback = target.nextElementSibling as HTMLElement;
+								if (target && fallback) {
+									target.style.display = 'none';
+									fallback.style.display = 'flex';
+								}
+							}}
+						/>
+						<div class="w-full h-full bg-gradient-to-r from-blue-500 to-purple-600 flex items-center justify-center text-white text-sm font-bold" style="display: none;">
+							{data.session.user.name ? data.session.user.name.charAt(0).toUpperCase() : (data.session.user.email || 'U').charAt(0).toUpperCase()}
+						</div>
+					{:else}
+						<div class="w-full h-full bg-gradient-to-r from-blue-500 to-purple-600 flex items-center justify-center text-white text-sm font-bold">
+							{data.session.user.name ? data.session.user.name.charAt(0).toUpperCase() : (data.session.user.email || 'U').charAt(0).toUpperCase()}
+						</div>
+					{/if}
 				</div>
 				<div class="flex-1 min-w-0">
 					<div class="text-sm font-semibold truncate text-gray-900 dark:text-gray-100">{data.session.user.name || data.session.user.email}</div>
@@ -476,10 +498,30 @@
 									</svg>
 								</div>
 							{:else}
-								<div class="w-10 h-10 bg-gradient-to-r from-blue-500 to-indigo-600 rounded-2xl flex items-center justify-center shadow-lg">
-									<span class="text-white text-sm font-bold">
-										{data.session.user.name ? data.session.user.name.charAt(0).toUpperCase() : data.session.user.email.charAt(0).toUpperCase()}
-									</span>
+								<div class="w-10 h-10 rounded-2xl overflow-hidden shadow-lg">
+									{#if data.session.user.image}
+										<img 
+											src={data.session.user.image} 
+											alt="" 
+											class="w-full h-full object-cover"
+											on:error={(e) => {
+												// Fallback to text avatar if image fails to load
+												const target = e.target as HTMLImageElement;
+												const fallback = target.nextElementSibling as HTMLElement;
+												if (target && fallback) {
+													target.style.display = 'none';
+													fallback.style.display = 'flex';
+												}
+											}}
+										/>
+										<div class="w-full h-full bg-gradient-to-r from-blue-500 to-indigo-600 flex items-center justify-center text-white text-sm font-bold" style="display: none;">
+											{data.session.user.name ? data.session.user.name.charAt(0).toUpperCase() : (data.session.user.email || 'U').charAt(0).toUpperCase()}
+										</div>
+									{:else}
+										<div class="w-full h-full bg-gradient-to-r from-blue-500 to-indigo-600 flex items-center justify-center text-white text-sm font-bold">
+											{data.session.user.name ? data.session.user.name.charAt(0).toUpperCase() : (data.session.user.email || 'U').charAt(0).toUpperCase()}
+										</div>
+									{/if}
 								</div>
 							{/if}
 						</div>

@@ -339,10 +339,30 @@
 										<div class="flex items-center justify-between">
 											<div class="flex items-center">
 												<div class="flex-shrink-0 h-12 w-12">
-													<div class="h-12 w-12 rounded-2xl bg-gradient-to-r from-indigo-500 to-purple-600 flex items-center justify-center">
-														<span class="text-lg font-medium text-white">
-															{user.name ? user.name.charAt(0).toUpperCase() : user.email.charAt(0).toUpperCase()}
-														</span>
+													<div class="h-12 w-12 rounded-2xl overflow-hidden shadow-lg">
+														{#if user.image}
+															<img 
+																src={user.image} 
+																alt="" 
+																class="w-full h-full object-cover"
+																on:error={(e) => {
+																	// Fallback to text avatar if image fails to load
+																	const target = e.target as HTMLImageElement;
+																	const fallback = target.nextElementSibling as HTMLElement;
+																	if (target && fallback) {
+																		target.style.display = 'none';
+																		fallback.style.display = 'flex';
+																	}
+																}}
+															/>
+															<div class="w-full h-full bg-gradient-to-r from-indigo-500 to-purple-600 flex items-center justify-center text-white text-lg font-bold" style="display: none;">
+																{user.name ? user.name.charAt(0).toUpperCase() : user.email.charAt(0).toUpperCase()}
+															</div>
+														{:else}
+															<div class="w-full h-full bg-gradient-to-r from-indigo-500 to-purple-600 flex items-center justify-center text-white text-lg font-bold">
+																{user.name ? user.name.charAt(0).toUpperCase() : user.email.charAt(0).toUpperCase()}
+															</div>
+														{/if}
 													</div>
 												</div>
 												<div class="ml-4">

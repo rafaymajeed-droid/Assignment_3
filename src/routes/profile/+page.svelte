@@ -194,7 +194,37 @@
 				<!-- Profile Information Card -->
 				<div class="bg-white/70 dark:bg-gray-800/70 backdrop-blur-sm shadow-xl rounded-2xl p-6 border border-white/20 dark:border-gray-700/50">
 					<div class="flex items-center justify-between mb-6">
-						<h2 class="text-lg font-medium text-gray-900 dark:text-gray-100">Profile Information</h2>
+						<div class="flex items-center space-x-4">
+							<div class="w-16 h-16 rounded-2xl overflow-hidden shadow-xl">
+								{#if $page.data.user?.image}
+									<img 
+										src={$page.data.user.image} 
+										alt="" 
+										class="w-full h-full object-cover"
+										on:error={(e) => {
+											// Fallback to text avatar if image fails to load
+											const target = e.target as HTMLImageElement;
+											const fallback = target.nextElementSibling as HTMLElement;
+											if (target && fallback) {
+												target.style.display = 'none';
+												fallback.style.display = 'flex';
+											}
+										}}
+									/>
+									<div class="w-full h-full bg-gradient-to-r from-indigo-500 to-purple-600 flex items-center justify-center text-white text-2xl font-bold" style="display: none;">
+										{$page.data.user.name ? $page.data.user.name.charAt(0).toUpperCase() : ($page.data.user.email || 'U').charAt(0).toUpperCase()}
+									</div>
+								{:else}
+									<div class="w-full h-full bg-gradient-to-r from-indigo-500 to-purple-600 flex items-center justify-center text-white text-2xl font-bold">
+										{$page.data.user?.name ? $page.data.user.name.charAt(0).toUpperCase() : ($page.data.user?.email || 'U').charAt(0).toUpperCase()}
+									</div>
+								{/if}
+							</div>
+							<div>
+								<h2 class="text-lg font-medium text-gray-900 dark:text-gray-100">Profile Information</h2>
+								<p class="text-sm text-gray-500 dark:text-gray-400">Manage your account details</p>
+							</div>
+						</div>
 						{#if !isEditing}
 							<button
 								on:click={startEditing}

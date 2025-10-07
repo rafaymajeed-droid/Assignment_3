@@ -74,6 +74,7 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
 			userId: userData.id,
 			email: userData.email,
 			name: userData.name,
+			image: userData.image,
 			role: userData.role,
 			expires: Date.now() + 7 * 24 * 60 * 60 * 1000 // 7 days
 		};

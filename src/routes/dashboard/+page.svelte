@@ -98,10 +98,30 @@
 				<div class="max-w-2xl mx-auto mb-12 transform transition-all duration-1000 delay-400 {mounted ? 'translate-y-0 opacity-100' : 'translate-y-8 opacity-0'}">
 					<div class="bg-white/70 dark:bg-gray-800/70 backdrop-blur-sm shadow-xl rounded-2xl p-8 border border-white/20 dark:border-gray-700/50">
 						<div class="flex items-center space-x-4 mb-6">
-							<div class="w-16 h-16 bg-gradient-to-r from-blue-500 to-purple-600 rounded-2xl flex items-center justify-center">
-								<span class="text-2xl font-bold text-white">
-									{$page.data.session.user.name ? $page.data.session.user.name.charAt(0).toUpperCase() : $page.data.session.user.email.charAt(0).toUpperCase()}
-								</span>
+							<div class="w-16 h-16 rounded-2xl overflow-hidden shadow-xl">
+								{#if $page.data.session.user.image}
+									<img 
+										src={$page.data.session.user.image} 
+										alt="" 
+										class="w-full h-full object-cover"
+										on:error={(e) => {
+											// Fallback to text avatar if image fails to load
+											const target = e.target as HTMLImageElement;
+											const fallback = target.nextElementSibling as HTMLElement;
+											if (target && fallback) {
+												target.style.display = 'none';
+												fallback.style.display = 'flex';
+											}
+										}}
+									/>
+									<div class="w-full h-full bg-gradient-to-r from-blue-500 to-purple-600 flex items-center justify-center text-2xl font-bold text-white" style="display: none;">
+										{$page.data.session.user.name ? $page.data.session.user.name.charAt(0).toUpperCase() : ($page.data.session.user.email || 'U').charAt(0).toUpperCase()}
+									</div>
+								{:else}
+									<div class="w-full h-full bg-gradient-to-r from-blue-500 to-purple-600 flex items-center justify-center text-2xl font-bold text-white">
+										{$page.data.session.user.name ? $page.data.session.user.name.charAt(0).toUpperCase() : ($page.data.session.user.email || 'U').charAt(0).toUpperCase()}
+									</div>
+								{/if}
 							</div>
 							<div>
 								<h3 class="text-2xl font-bold text-gray-900 dark:text-gray-100">Your Account</h3>

@@ -16,6 +16,7 @@ export const load: LayoutServerLoad = async ({ cookies }) => {
 						id: sessionData.userId,
 						email: sessionData.email,
 						name: sessionData.name,
+						image: sessionData.image,
 						role: sessionData.role || 'user'
 					}
 				};
