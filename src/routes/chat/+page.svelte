@@ -339,37 +339,63 @@
 	<title>AI Chat - Powered by Gemini AI</title>
 </svelte:head>
 
-<div class="flex h-screen bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-gray-100">
+<div class="flex h-screen bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900 text-gray-900 dark:text-gray-100">
 	<!-- Sidebar -->
-	<div class="flex flex-col w-80 bg-white dark:bg-gray-800 border-r border-gray-200 dark:border-gray-700">
+	<div class="flex flex-col w-80 bg-white/80 dark:bg-gray-800/80 backdrop-blur-md border-r border-white/20 dark:border-gray-700/50 shadow-xl">
 		<!-- Header -->
-		<div class="p-4 border-b border-gray-200 dark:border-gray-700">
+		<div class="p-6 border-b border-white/20 dark:border-gray-700/50">
 			<div class="flex items-center justify-between">
-				<h1 class="text-lg font-semibold">AI Chat</h1>
+				<div class="flex items-center space-x-3">
+					<div class="w-10 h-10 bg-gradient-to-r from-blue-600 to-purple-600 rounded-xl flex items-center justify-center">
+						<svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"></path>
+						</svg>
+					</div>
+					<h1 class="text-xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">AI Chat</h1>
+				</div>
 				<button
 					on:click={startNewChat}
-					class="px-3 py-1 bg-blue-600 text-white rounded-md hover:bg-blue-700 text-sm"
+					class="group px-4 py-2 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white rounded-xl text-sm font-medium transition-all duration-300 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 flex items-center space-x-2"
 				>
-					New Chat
+					<svg class="w-4 h-4 group-hover:scale-110 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+						<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+					</svg>
+					<span>New Chat</span>
 				</button>
 			</div>
 		</div>
 		
 		<!-- Conversations List -->
-		<div class="flex-1 overflow-y-auto p-4">
-			<h2 class="text-sm font-medium text-gray-500 dark:text-gray-400 mb-3">Recent Conversations</h2>
+		<div class="flex-1 overflow-y-auto p-6">
+			<h2 class="text-sm font-medium text-gray-600 dark:text-gray-400 mb-4 flex items-center">
+				<svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+					<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path>
+				</svg>
+				Recent Conversations
+			</h2>
 			{#if conversations.length === 0}
-				<p class="text-sm text-gray-500 dark:text-gray-400">No conversations yet. Start a new chat!</p>
+				<div class="text-center py-8">
+					<div class="w-16 h-16 bg-gray-100 dark:bg-gray-700 rounded-2xl flex items-center justify-center mx-auto mb-4">
+						<svg class="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"></path>
+						</svg>
+					</div>
+					<p class="text-sm text-gray-500 dark:text-gray-400">No conversations yet</p>
+					<p class="text-xs text-gray-400 dark:text-gray-500 mt-1">Start a new chat to begin!</p>
+				</div>
 			{:else}
 				<div class="space-y-2">
 					{#each conversations as conversation}
 						<button
 							on:click={() => loadConversation(conversation)}
-							class="w-full text-left p-3 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors
-								{selectedConversation?.id === conversation.id ? 'bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800' : ''}"
+							class="group w-full text-left p-4 rounded-xl hover:bg-white/50 dark:hover:bg-gray-700/50 transition-all duration-300 border border-transparent hover:border-white/20 dark:hover:border-gray-600/50 hover:shadow-lg
+								{selectedConversation?.id === conversation.id ? 'bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 border-blue-200 dark:border-blue-800 shadow-lg' : ''}"
 						>
-							<div class="font-medium text-sm truncate">{conversation.title}</div>
-							<div class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+							<div class="font-medium text-sm truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">{conversation.title}</div>
+							<div class="text-xs text-gray-500 dark:text-gray-400 mt-1 flex items-center">
+								<svg class="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+									<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+								</svg>
 								{new Date(conversation.updatedAt).toLocaleDateString()}
 							</div>
 						</button>
@@ -379,14 +405,17 @@
 		</div>
 		
 		<!-- User Info -->
-		<div class="p-4 border-t border-gray-200 dark:border-gray-700">
+		<div class="p-6 border-t border-white/20 dark:border-gray-700/50">
 			<div class="flex items-center space-x-3">
-				<div class="w-8 h-8 bg-blue-600 rounded-full flex items-center justify-center text-white text-sm font-medium">
+				<div class="w-10 h-10 bg-gradient-to-r from-blue-500 to-purple-600 rounded-xl flex items-center justify-center text-white text-sm font-bold">
 					{data.session.user.name ? data.session.user.name.charAt(0).toUpperCase() : data.session.user.email.charAt(0).toUpperCase()}
 				</div>
 				<div class="flex-1 min-w-0">
-					<div class="text-sm font-medium truncate">{data.session.user.name || data.session.user.email}</div>
-					<div class="text-xs text-gray-500 dark:text-gray-400">Online</div>
+					<div class="text-sm font-semibold truncate text-gray-900 dark:text-gray-100">{data.session.user.name || data.session.user.email}</div>
+					<div class="text-xs text-gray-500 dark:text-gray-400 flex items-center">
+						<div class="w-2 h-2 bg-green-400 rounded-full mr-2"></div>
+						Online
+					</div>
 				</div>
 			</div>
 		</div>
@@ -395,40 +424,45 @@
 	<!-- Main Chat Area -->
 	<div class="flex-1 flex flex-col">
 		<!-- Header -->
-		<header class="flex items-center justify-between p-4 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
-			<div class="flex items-center space-x-3">
-				<div class="w-10 h-10 bg-purple-600 rounded-full flex items-center justify-center">
-					<svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-						<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"></path>
+		<header class="flex items-center justify-between p-6 bg-white/80 dark:bg-gray-800/80 backdrop-blur-md border-b border-white/20 dark:border-gray-700/50 shadow-lg">
+			<div class="flex items-center space-x-4">
+				<div class="w-12 h-12 bg-gradient-to-r from-purple-600 to-blue-600 rounded-2xl flex items-center justify-center">
+					<svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+						<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path>
 					</svg>
 				</div>
 				<div>
-					<h1 class="text-lg font-semibold">AI Chat</h1>
-					<p class="text-sm text-gray-500 dark:text-gray-400">Powered by Gemini AI</p>
+					<h1 class="text-xl font-bold bg-gradient-to-r from-purple-600 to-blue-600 bg-clip-text text-transparent">AI Assistant</h1>
+					<p class="text-sm text-gray-600 dark:text-gray-400">Powered by Google Gemini</p>
 				</div>
 			</div>
 			<div class="flex items-center space-x-4">
 				<span class="text-sm text-gray-600 dark:text-gray-400">Welcome, {data.session.user.name || data.session.user.email}</span>
-				<a href="/dashboard" class="text-blue-600 hover:text-blue-700 text-sm">← Back to Dashboard</a>
+				<a href="/dashboard" class="group inline-flex items-center px-4 py-2 text-blue-600 hover:text-blue-700 text-sm font-medium transition-colors">
+					<svg class="w-4 h-4 mr-2 group-hover:-translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+						<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
+					</svg>
+					Back to Dashboard
+				</a>
 			</div>
 		</header>
 		
 		<!-- Messages -->
-		<div class="flex-1 overflow-y-auto p-4 space-y-4">
-			{#each messages as message}
-				<div class="flex {message.role === 'user' ? 'justify-end' : 'justify-start'}">
-					<div class="flex max-w-3xl {message.role === 'user' ? 'flex-row-reverse' : 'flex-row'} space-x-3">
+		<div class="flex-1 overflow-y-auto p-6 space-y-6">
+			{#each messages as message, index}
+				<div class="flex {message.role === 'user' ? 'justify-end' : 'justify-start'} animate-fade-in" style="animation-delay: {index * 100}ms">
+					<div class="flex max-w-3xl {message.role === 'user' ? 'flex-row-reverse' : 'flex-row'} space-x-4">
 						<!-- Avatar -->
 						<div class="flex-shrink-0">
 							{#if message.role === 'assistant'}
-								<div class="w-8 h-8 bg-purple-600 rounded-full flex items-center justify-center">
-									<svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+								<div class="w-10 h-10 bg-gradient-to-r from-purple-600 to-blue-600 rounded-2xl flex items-center justify-center shadow-lg">
+									<svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 										<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path>
 									</svg>
 								</div>
 							{:else}
-								<div class="w-8 h-8 bg-gray-500 rounded-full flex items-center justify-center">
-									<span class="text-white text-sm font-medium">
+								<div class="w-10 h-10 bg-gradient-to-r from-blue-500 to-indigo-600 rounded-2xl flex items-center justify-center shadow-lg">
+									<span class="text-white text-sm font-bold">
 										{data.session.user.name ? data.session.user.name.charAt(0).toUpperCase() : data.session.user.email.charAt(0).toUpperCase()}
 									</span>
 								</div>
@@ -436,50 +470,55 @@
 						</div>
 						
 						<!-- Message Content -->
-						<div class="bg-white dark:bg-gray-800 rounded-lg px-4 py-2 shadow-sm border border-gray-200 dark:border-gray-700 group relative">
+						<div class="group relative">
 							{#if message.role === 'user' && editingMessageId === message.id}
 								<!-- Edit Mode -->
-								<div class="space-y-2">
-									<textarea
-										bind:this={editingRef}
-										bind:value={editingContent}
-										on:keydown={handleEditKeyDown}
-										class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none dark:bg-gray-700 dark:text-white text-sm"
-										rows="3"
-									></textarea>
-									<div class="flex space-x-2">
-										<button
-											on:click={saveEdit}
-											disabled={!editingContent.trim()}
-											class="px-3 py-1 bg-blue-600 text-white rounded text-xs hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
-										>
-											Save
-										</button>
-										<button
-											on:click={cancelEdit}
-											class="px-3 py-1 bg-gray-500 text-white rounded text-xs hover:bg-gray-600"
-										>
-											Cancel
-										</button>
+								<div class="bg-white/90 dark:bg-gray-800/90 backdrop-blur-sm rounded-2xl px-6 py-4 shadow-xl border border-white/20 dark:border-gray-700/50">
+									<div class="space-y-4">
+										<textarea
+											bind:this={editingRef}
+											bind:value={editingContent}
+											on:keydown={handleEditKeyDown}
+											class="w-full px-4 py-3 border border-gray-200 dark:border-gray-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none dark:bg-gray-700 dark:text-white text-sm bg-white/50 dark:bg-gray-800/50 backdrop-blur-sm"
+											rows="3"
+											placeholder="Edit your message..."
+										></textarea>
+										<div class="flex space-x-3">
+											<button
+												on:click={saveEdit}
+												disabled={!editingContent.trim()}
+												class="px-4 py-2 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white rounded-xl text-sm font-medium transition-all duration-300 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
+											>
+												Save Changes
+											</button>
+											<button
+												on:click={cancelEdit}
+												class="px-4 py-2 bg-gradient-to-r from-gray-500 to-gray-600 hover:from-gray-600 hover:to-gray-700 text-white rounded-xl text-sm font-medium transition-all duration-300 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5"
+											>
+												Cancel
+											</button>
+										</div>
 									</div>
 								</div>
 							{:else}
 								<!-- Normal Message Display -->
-								<p class="text-sm whitespace-pre-wrap">{message.content}</p>
-								
-								<!-- Edit Button (only for user messages) -->
-								{#if message.role === 'user' && message.id !== 'welcome'}
-									<button
-										on:click={() => startEditMessage(message)}
-										class="absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity p-1 hover:bg-gray-100 dark:hover:bg-gray-700 rounded"
-										title="Edit message"
-										aria-label="Edit message"
-									>
-										<svg class="w-3 h-3 text-gray-500 dark:text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-											<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
-										</svg>
-									</button>
-								{/if}
+								<div class="bg-white/90 dark:bg-gray-800/90 backdrop-blur-sm rounded-2xl px-6 py-4 shadow-xl border border-white/20 dark:border-gray-700/50 hover:shadow-2xl transition-all duration-300 group-hover:scale-[1.02]">
+									<p class="text-sm whitespace-pre-wrap text-gray-900 dark:text-gray-100 leading-relaxed">{message.content}</p>
+									
+									<!-- Edit Button (only for user messages) -->
+									{#if message.role === 'user' && message.id !== 'welcome'}
+										<button
+											on:click={() => startEditMessage(message)}
+											class="absolute -top-2 -right-2 opacity-0 group-hover:opacity-100 transition-all duration-300 p-2 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 rounded-xl shadow-lg hover:shadow-xl transform hover:scale-110"
+											title="Edit message"
+											aria-label="Edit message"
+										>
+											<svg class="w-4 h-4 text-gray-600 dark:text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+												<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
+											</svg>
+										</button>
+									{/if}
+								</div>
 							{/if}
 						</div>
 					</div>
@@ -488,17 +527,24 @@
 			
 			<!-- Loading indicator -->
 			{#if isLoading}
-				<div class="flex justify-start">
-					<div class="flex max-w-3xl flex-row space-x-3">
+				<div class="flex justify-start animate-pulse">
+					<div class="flex max-w-3xl flex-row space-x-4">
 						<div class="flex-shrink-0">
-							<div class="w-8 h-8 bg-purple-600 rounded-full flex items-center justify-center">
-								<svg class="w-4 h-4 text-white animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+							<div class="w-10 h-10 bg-gradient-to-r from-purple-600 to-blue-600 rounded-2xl flex items-center justify-center shadow-lg">
+								<svg class="w-5 h-5 text-white animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 									<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
 								</svg>
 							</div>
 						</div>
-						<div class="bg-white dark:bg-gray-800 rounded-lg px-4 py-2 shadow-sm border border-gray-200 dark:border-gray-700">
-							<p class="text-sm text-gray-500 dark:text-gray-400">AI is thinking...</p>
+						<div class="bg-white/90 dark:bg-gray-800/90 backdrop-blur-sm rounded-2xl px-6 py-4 shadow-xl border border-white/20 dark:border-gray-700/50">
+							<div class="flex items-center space-x-2">
+								<div class="flex space-x-1">
+									<div class="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style="animation-delay: 0ms"></div>
+									<div class="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style="animation-delay: 150ms"></div>
+									<div class="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style="animation-delay: 300ms"></div>
+								</div>
+								<span class="text-sm text-gray-600 dark:text-gray-400">AI is thinking...</span>
+							</div>
 						</div>
 					</div>
 				</div>
@@ -507,9 +553,9 @@
 			<!-- Error message -->
 			{#if error}
 				<div class="flex justify-center">
-					<div class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg px-4 py-3 max-w-md">
+					<div class="bg-red-50/90 dark:bg-red-900/20 backdrop-blur-sm border border-red-200 dark:border-red-800 rounded-2xl px-6 py-4 max-w-md shadow-xl">
 						<div class="flex items-center">
-							<svg class="w-5 h-5 text-red-400 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+							<svg class="w-5 h-5 text-red-400 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 								<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
 							</svg>
 							<p class="text-sm text-red-800 dark:text-red-200">{error}</p>
@@ -522,36 +568,41 @@
 		</div>
 		
 		<!-- Input Area -->
-		<div class="p-4 bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700">
-			<form on:submit={handleFormSubmit} class="flex space-x-3">
+		<div class="p-6 bg-white/80 dark:bg-gray-800/80 backdrop-blur-md border-t border-white/20 dark:border-gray-700/50 shadow-lg">
+			<form on:submit={handleFormSubmit} class="flex space-x-4">
 				<div class="flex-1">
 					<textarea
 						bind:this={inputRef}
 						bind:value={input}
 						on:keydown={handleKeyDown}
-						placeholder="Enter a message..."
+						placeholder="Type your message here..."
 						disabled={isLoading}
-						class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none dark:bg-gray-700 dark:text-white"
+						class="w-full px-6 py-4 border border-gray-200 dark:border-gray-600 rounded-2xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none dark:bg-gray-700 dark:text-white bg-white/50 dark:bg-gray-800/50 backdrop-blur-sm shadow-lg hover:shadow-xl transition-all duration-300 placeholder-gray-400 dark:placeholder-gray-500"
 						rows="1"
 					></textarea>
 				</div>
 				<button
 					type="submit"
 					disabled={isLoading || !input.trim()}
-					class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+					class="group px-6 py-4 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white rounded-2xl focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-300 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 disabled:transform-none"
 				>
 					{#if isLoading}
 						<svg class="w-5 h-5 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
 						</svg>
 					{:else}
-						<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+						<svg class="w-5 h-5 group-hover:scale-110 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path>
 						</svg>
 					{/if}
 				</button>
 			</form>
-			<p class="text-xs text-gray-500 dark:text-gray-400 mt-2">Press Enter to send, Shift+Enter for new line</p>
+			<p class="text-xs text-gray-500 dark:text-gray-400 mt-3 flex items-center">
+				<svg class="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+					<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+				</svg>
+				Press Enter to send, Shift+Enter for new line
+			</p>
 		</div>
 	</div>
 </div>
