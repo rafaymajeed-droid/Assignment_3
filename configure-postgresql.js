@@ -303,7 +303,7 @@ async function main() {
   if (!workingConfig) {
     console.log('\n❌ No working PostgreSQL configuration found!');
     console.log('\n🔧 Manual Setup Required:');
-    console.log('   1. Open pgAdmin or use psql command line');
+    console.log('   1. Use Drizzle Studio or psql command line');
     console.log('   2. Connect to PostgreSQL server');
     console.log('   3. Set password for postgres user');
     console.log('   4. Run this script again');

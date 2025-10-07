@@ -3,7 +3,7 @@ import { db } from '$lib/db';
 import { users, passwordResetTokens } from '$lib/schema';
 import { eq } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
-import { sendEmail, emailTemplates } from '$lib/email';
+import { sendPasswordResetEmail } from '$lib/emailService';
 import { generateShortToken, createExpirationDate, generatePasswordResetLink } from '$lib/token-utils';
 import type { RequestHandler } from './$types';
 
@@ -46,19 +46,23 @@ export const POST: RequestHandler = async ({ request }) => {
 		// Send password reset email
 		const resetLink = generatePasswordResetLink(resetToken);
 		
-		// For development: Log the reset link instead of sending email
-		console.log('\n🔗 PASSWORD RESET LINK:');
-		console.log('=====================================');
-		console.log(`📧 Email: ${email}`);
-		console.log(`🔗 Reset Link: ${resetLink}`);
-		console.log('=====================================');
-		console.log('📝 Copy this link and open it in your browser to reset your password');
-		console.log('⏰ This link expires in 1 hour\n');
+		// Send the password reset email
+		const emailResult = await sendPasswordResetEmail(email, resetLink, userRecord.name || 'there');
+		
+		if (!emailResult.success) {
+			console.error('Failed to send password reset email:', emailResult.error);
+			// Still return success to user for security (don't reveal if email failed)
+			return json({ 
+				message: 'If an account with that email exists, a password reset link has been sent.',
+				success: true 
+			});
+		}
+
+		console.log('✅ Password reset email sent successfully to:', email);
 
 		return json({ 
-			message: 'Password reset link has been generated. Check the console/terminal for your reset link.',
-			success: true,
-			resetLink: resetLink // Include link in response for testing
+			message: 'If an account with that email exists, a password reset link has been sent.',
+			success: true
 		});
 	} catch (error) {
 		console.error('Password reset request error:', error);

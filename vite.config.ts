@@ -7,6 +7,10 @@ export default defineConfig(({ mode }) => {
 	
 	return {
 		plugins: [sveltekit()],
+		server: {
+			port: parseInt(env.PORT || '5173'),
+			strictPort: false
+		},
 		define: {
 			global: 'globalThis',
 			// Make environment variables available

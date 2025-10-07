@@ -57,6 +57,24 @@ export const passwordResetTokens = pgTable('passwordResetTokens', {
 	createdAt: timestamp('createdAt').defaultNow(),
 });
 
+// Chat conversations table
+export const conversations = pgTable('conversations', {
+	id: text('id').primaryKey(),
+	userId: text('userId').notNull().references(() => users.id, { onDelete: 'cascade' }),
+	title: text('title').notNull(),
+	createdAt: timestamp('createdAt').defaultNow().notNull(),
+	updatedAt: timestamp('updatedAt').defaultNow().notNull(),
+});
+
+// Chat messages table
+export const messages = pgTable('messages', {
+	id: text('id').primaryKey(),
+	conversationId: text('conversationId').notNull().references(() => conversations.id, { onDelete: 'cascade' }),
+	role: text('role').notNull(), // 'user' or 'assistant'
+	content: text('content').notNull(),
+	createdAt: timestamp('createdAt').defaultNow().notNull(),
+});
+
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
 export type Account = typeof accounts.$inferSelect;
@@ -64,3 +82,7 @@ export type Session = typeof sessions.$inferSelect;
 export type VerificationToken = typeof verificationTokens.$inferSelect;
 export type EmailVerificationToken = typeof emailVerificationTokens.$inferSelect;
 export type PasswordResetToken = typeof passwordResetTokens.$inferSelect;
+export type Conversation = typeof conversations.$inferSelect;
+export type NewConversation = typeof conversations.$inferInsert;
+export type Message = typeof messages.$inferSelect;
+export type NewMessage = typeof messages.$inferInsert;

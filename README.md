@@ -1,6 +1,6 @@
 # Authentication Application
 
-A full-stack authentication application built with SvelteKit, PostgreSQL, and Drizzle ORM. Features secure user registration, login, email verification, password reset, profile management, and an admin dashboard with role-based access control.
+A full-stack authentication application built with SvelteKit, PostgreSQL, and Drizzle ORM. Features secure user registration, login, email verification, password reset, profile management, admin dashboard with role-based access control, and an AI chat interface powered by Google Gemini.
 
 ## 🚀 Features
 
@@ -10,6 +10,16 @@ A full-stack authentication application built with SvelteKit, PostgreSQL, and Dr
 - **Password Reset** via email with secure tokens
 - **Email Verification** with expiring tokens
 - **Profile Management** with update capabilities
+- **OAuth Integration** with Google and GitHub providers
+
+### AI Chat Interface
+- **Protected Chat Page** with authentication required
+- **Gemini AI Integration** using Vercel AI SDK
+- **Message Editing & Resending** - Edit previous messages and get new AI responses
+- **Conversation Management** - Save and load chat conversations
+- **Responsive UI** built with TailwindCSS
+- **Error Handling** with user-friendly messages
+- **Loading States** for better user experience
 
 ### Security Features
 - **Password Hashing** using bcryptjs
@@ -30,32 +40,55 @@ A full-stack authentication application built with SvelteKit, PostgreSQL, and Dr
 - **Backend**: SvelteKit API routes
 - **Database**: PostgreSQL with Drizzle ORM
 - **Email**: Nodemailer for transactional emails
+- **AI**: Vercel AI SDK with Google Gemini 2.0 Flash
 - **Security**: bcryptjs, crypto, nanoid
 
-## 📦 Installation
+## 📦 Installation & Setup
 
 ### Prerequisites
 - Node.js 18+ 
-- PostgreSQL 13+
+- PostgreSQL 13+ (or Docker)
 - npm or yarn
 
-### 1. Clone the Repository
+### Fresh Clone Validation Commands
+
+For a complete fresh setup from scratch, follow these commands in order:
+
 ```bash
+# 1. Clone the repository
 git clone <repository-url>
 cd auth-app
-```
 
-### 2. Install Dependencies
-```bash
+# 2. Install dependencies
 npm install
+
+# 3. Start PostgreSQL database
+npm run db:start
+
+# 4. Copy environment template
+cp env.example .env
+
+# 5. Edit .env file with your database credentials
+# (See Environment Configuration section below)
+
+# 6. Push database schema
+npm run db:push
+
+# 7. Create admin user
+npm run setup
+
+# 8. Start development server
+npm run dev
 ```
 
-### 3. Database Setup
+The application will be available at `http://localhost:5173`
+
+### Database Setup
 
 #### Option A: Using Docker (Recommended)
 ```bash
 # Start PostgreSQL with Docker
-docker-compose up -d
+npm run db:start
 
 # The database will be available at:
 # Host: localhost
@@ -70,23 +103,46 @@ docker-compose up -d
 2. Create a database named `auth_app`
 3. Note your PostgreSQL credentials
 
-### 4. Environment Configuration
+### Environment Configuration
+
 Create a `.env` file in the root directory:
 
 ```bash
-cp .env.example .env
+cp env.example .env
 ```
 
 Edit `.env` with your database credentials:
 ```env
+# Database Configuration (REQUIRED)
 POSTGRES_HOST=localhost
 POSTGRES_PORT=5432
 POSTGRES_DB=auth_app
 POSTGRES_USER=postgres
 POSTGRES_PASSWORD=your_password_here
+
+# Authentication Configuration (REQUIRED)
+SESSION_SECRET=your_random_session_secret_minimum_32_characters
+
+# Application Configuration
+NODE_ENV=development
+APP_URL=http://localhost:5173
 ```
 
-### 5. Database Migration
+### Database Management
+
+#### Using Drizzle Studio (Recommended)
+```bash
+# Open Drizzle Studio for database management
+npm run db:studio
+```
+
+Drizzle Studio will open at `http://localhost:4983` where you can:
+- View and edit database tables
+- Run SQL queries
+- Manage data visually
+- Monitor database schema
+
+#### Database Commands
 ```bash
 # Generate migration files
 npm run db:generate
@@ -94,26 +150,26 @@ npm run db:generate
 # Apply migrations to database
 npm run db:migrate
 
-# Or push schema directly
+# Push schema directly (for development)
 npm run db:push
+
+# Start database
+npm run db:start
+
+# Stop database
+npm run db:stop
 ```
 
-### 6. Create Admin User
+### Admin User Setup
+
 ```bash
 # Run the setup script to create admin user
-node configure-postgresql.js
+npm run setup
 ```
 
 This will create an admin user with:
 - **Email**: `admin@example.com`
 - **Password**: `admin123`
-
-### 7. Start Development Server
-```bash
-npm run dev
-```
-
-The application will be available at `http://localhost:5173`
 
 ## 🔧 Configuration
 
@@ -122,22 +178,35 @@ The application will be available at `http://localhost:5173`
 Create a `.env` file with the following variables:
 
 ```env
-# Database Configuration
+# Database Configuration (REQUIRED)
 POSTGRES_HOST=localhost
 POSTGRES_PORT=5432
 POSTGRES_DB=auth_app
 POSTGRES_USER=postgres
 POSTGRES_PASSWORD=your_password
 
-# Email Configuration (Optional - for production)
+# Authentication Configuration (REQUIRED)
+SESSION_SECRET=your_random_session_secret_minimum_32_characters
+
+# Application Configuration
+NODE_ENV=development
+APP_URL=http://localhost:5173
+
+# Email Configuration (OPTIONAL)
 SMTP_HOST=smtp.gmail.com
 SMTP_PORT=587
 SMTP_USER=your_email@gmail.com
 SMTP_PASS=your_app_password
 SMTP_FROM=your_email@gmail.com
 
-# Application Configuration
-NODE_ENV=development
+# OAuth Configuration (OPTIONAL)
+GOOGLE_CLIENT_ID=your_google_client_id
+GOOGLE_CLIENT_SECRET=your_google_client_secret
+GITHUB_CLIENT_ID=your_github_client_id
+GITHUB_CLIENT_SECRET=your_github_client_secret
+
+# AI Chat Configuration (OPTIONAL)
+GOOGLE_GENERATIVE_AI_API_KEY=your_gemini_api_key_here
 ```
 
 ### Email Configuration (Optional)
@@ -153,6 +222,59 @@ For production email functionality, configure SMTP settings:
    - Update `SMTP_HOST`, `SMTP_PORT` accordingly
    - Use appropriate authentication credentials
 
+### OAuth Configuration (Optional)
+
+For social login functionality, configure OAuth providers:
+
+1. **Quick Setup**:
+   ```bash
+   node setup-oauth.js
+   ```
+   Follow the prompts to configure Google and/or GitHub OAuth.
+
+2. **Manual Setup**:
+   - **Google OAuth**: Get credentials from [Google Console](https://console.developers.google.com/)
+   - **GitHub OAuth**: Get credentials from [GitHub Settings](https://github.com/settings/applications/new)
+   - Add credentials to `.env` file:
+     ```env
+     GOOGLE_CLIENT_ID=your_google_client_id
+     GOOGLE_CLIENT_SECRET=your_google_client_secret
+     GITHUB_CLIENT_ID=your_github_client_id
+     GITHUB_CLIENT_SECRET=your_github_client_secret
+     ```
+
+3. **OAuth Features**:
+   - Users can sign in with Google/GitHub accounts
+   - Automatic email verification for OAuth users
+   - Profile pictures and names imported from OAuth providers
+   - OAuth users get "user" role by default (can be promoted to admin)
+
+### AI Chat Configuration (Optional)
+
+For AI chat functionality, configure Gemini API:
+
+1. **Get API Key**:
+   ```bash
+   # Run the interactive setup script
+   node setup-gemini-api.js
+   ```
+
+2. **Manual Setup**:
+   - Go to https://makersuite.google.com/app/apikey
+   - Sign in with Google account
+   - Click "Create API Key"
+   - Copy the generated key
+   - Add to `.env` file:
+     ```
+     GOOGLE_GENERATIVE_AI_API_KEY=your_gemini_api_key_here
+     ```
+
+3. **Test AI Chat**:
+   - Restart development server: `npm run dev`
+   - Login to your account
+   - Navigate to `/chat`
+   - Start chatting with AI
+
 ## 📊 Database Schema
 
 The application uses the following database tables:
@@ -163,6 +285,8 @@ The application uses the following database tables:
 - **verificationTokens** - Email verification tokens
 - **emailVerificationTokens** - Email verification workflow
 - **passwordResetTokens** - Password reset workflow
+- **conversations** - AI chat conversations
+- **messages** - AI chat messages
 
 See `database-schema.sql` for complete schema definition.
 
@@ -180,6 +304,15 @@ See `database-schema.sql` for complete schema definition.
 2. Navigate to `/admin` for user management
 3. Use admin controls to manage users
 
+### AI Chat Interface
+1. Login to your account
+2. Navigate to `/chat` from the dashboard
+3. Start chatting with the AI assistant
+4. **Edit Messages**: Hover over your messages to see edit button
+5. **Resend Messages**: Edit and save to get new AI responses
+6. **Conversation Management**: Conversations are automatically saved
+7. Use Enter to send, Shift+Enter for new lines
+
 ### API Endpoints
 
 #### Authentication
@@ -195,6 +328,13 @@ See `database-schema.sql` for complete schema definition.
 #### Email Verification
 - `GET /verify-email?token=...` - Verify email address
 - `GET /reset-password?token=...` - Reset password
+
+#### AI Chat (Protected)
+- `POST /api/chat` - Send message to AI assistant
+- `GET /api/conversations` - Get user conversations
+- `GET /api/conversations/[id]/messages` - Get conversation messages
+- `PUT /api/conversations/[id]/messages/[messageId]` - Update message
+- `DELETE /api/conversations/[id]/messages/[messageId]` - Delete message
 
 ## 🔒 Security Features
 
@@ -234,6 +374,14 @@ See `database-schema.sql` for complete schema definition.
 - [ ] Role change functionality
 - [ ] Self-modification prevention
 
+#### AI Chat Testing
+- [ ] Chat interface loads for authenticated users
+- [ ] AI responses are generated correctly
+- [ ] Message editing functionality works
+- [ ] Message resending generates new responses
+- [ ] Conversation history is preserved
+- [ ] Unauthenticated users are redirected
+
 #### Security Testing
 - [ ] Session expiration handling
 - [ ] CSRF protection
@@ -253,6 +401,7 @@ See `database-schema.sql` for complete schema definition.
    SMTP_HOST=your_smtp_host
    SMTP_USER=your_smtp_user
    SMTP_PASS=your_smtp_password
+   GOOGLE_GENERATIVE_AI_API_KEY=your_gemini_api_key
    ```
 
 2. **Database Migration**:
@@ -286,7 +435,7 @@ auth-app/
 │   │   ├── db.ts              # Database connection
 │   │   ├── schema.ts          # Database schema
 │   │   ├── auth.ts            # Authentication utilities
-│   │   ├── email.ts           # Email functionality
+│   │   ├── emailService.js    # Email functionality
 │   │   └── token-utils.ts     # Token utilities
 │   ├── routes/
 │   │   ├── auth/              # Authentication pages
@@ -295,11 +444,12 @@ auth-app/
 │   │   ├── profile/           # Profile management
 │   │   ├── verify-email/      # Email verification
 │   │   ├── reset-password/    # Password reset
+│   │   ├── chat/              # AI Chat interface
 │   │   └── api/               # API endpoints
 │   └── app.html               # Main HTML template
 ├── drizzle/                   # Database migrations
 ├── static/                    # Static assets
-├── .env.example               # Environment template
+├── env.example                # Environment template
 ├── docker-compose.yml         # Docker configuration
 ├── drizzle.config.json        # Drizzle configuration
 └── package.json               # Dependencies
@@ -309,13 +459,75 @@ auth-app/
 
 1. Fork the repository
 2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
+3. Commit your changes (`git commit -m 'feat: add amazing feature'`)
 4. Push to the branch (`git push origin feature/amazing-feature`)
 5. Open a Pull Request
+
+### Commit Convention
+
+This project follows [Conventional Commits](https://www.conventionalcommits.org/):
+
+- `feat:` - New features
+- `fix:` - Bug fixes
+- `docs:` - Documentation changes
+- `style:` - Code style changes
+- `refactor:` - Code refactoring
+- `test:` - Adding tests
+- `chore:` - Maintenance tasks
 
 ## 📄 License
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+
+## 🔧 Troubleshooting
+
+### Common Issues
+
+#### Database Connection Issues
+```bash
+# Check if PostgreSQL is running
+npm run db:start
+
+# Verify database connection
+npm run db:studio
+```
+
+#### Email Configuration Issues
+```bash
+# Test email configuration
+npm run test:gmail-smtp
+
+# Run email setup script
+node setup-email.js
+```
+
+#### AI Chat Issues
+```bash
+# Verify Gemini API key
+node setup-gemini-api.js
+
+# Check environment variables
+echo $GOOGLE_GENERATIVE_AI_API_KEY
+```
+
+### Development Commands
+
+```bash
+# Start development server
+npm run dev
+
+# Run type checking
+npm run type-check
+
+# Run linting
+npm run lint
+
+# Fix linting issues
+npm run lint:fix
+
+# Check for errors
+npm run check
+```
 
 ## 🆘 Support
 
@@ -332,3 +544,5 @@ For support and questions:
 - [TailwindCSS](https://tailwindcss.com/) - Utility-first CSS framework
 - [PostgreSQL](https://www.postgresql.org/) - The database
 - [bcryptjs](https://github.com/dcodeIO/bcrypt.js) - Password hashing
+- [Vercel AI SDK](https://sdk.vercel.ai/) - AI integration
+- [Google Gemini](https://ai.google.dev/) - AI model

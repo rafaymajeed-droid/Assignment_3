@@ -1,5 +1,10 @@
 // Environment variable loader for SvelteKit
 import { dev } from '$app/environment';
+import dotenv from 'dotenv';
+
+// Load .env file
+dotenv.config();
+
 import { 
 	SMTP_HOST, 
 	SMTP_PORT, 
@@ -12,8 +17,16 @@ import {
 	POSTGRES_PORT, 
 	POSTGRES_DB, 
 	POSTGRES_USER, 
-	POSTGRES_PASSWORD 
+	POSTGRES_PASSWORD,
+	GOOGLE_CLIENT_ID,
+	GOOGLE_CLIENT_SECRET,
+	GITHUB_CLIENT_ID,
+	GITHUB_CLIENT_SECRET
 } from '$env/static/private';
+
+// Import GEMINI_API_KEY with fallback to process.env
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
+const GOOGLE_GENERATIVE_AI_API_KEY = process.env.GOOGLE_GENERATIVE_AI_API_KEY || '';
 
 // Load environment variables with fallbacks
 export const env = {
@@ -29,6 +42,12 @@ export const env = {
 	POSTGRES_DB: POSTGRES_DB || 'auth_app',
 	POSTGRES_USER: POSTGRES_USER || 'postgres',
 	POSTGRES_PASSWORD: POSTGRES_PASSWORD || '12345678',
+	GOOGLE_CLIENT_ID: GOOGLE_CLIENT_ID || '',
+	GOOGLE_CLIENT_SECRET: GOOGLE_CLIENT_SECRET || '',
+	GITHUB_CLIENT_ID: GITHUB_CLIENT_ID || '',
+	GITHUB_CLIENT_SECRET: GITHUB_CLIENT_SECRET || '',
+	GEMINI_API_KEY: GEMINI_API_KEY || '',
+	GOOGLE_GENERATIVE_AI_API_KEY: GOOGLE_GENERATIVE_AI_API_KEY || '',
 };
 
 // Debug environment variables in development
@@ -41,6 +60,7 @@ if (dev) {
 	console.log('📧 RESEND_API_KEY:', env.RESEND_API_KEY ? '***SET***' : 'NOT SET');
 	console.log('📧 RESEND_FROM_DOMAIN:', env.RESEND_FROM_DOMAIN);
 	console.log('🗄️ POSTGRES_HOST:', env.POSTGRES_HOST);
+	console.log('🤖 GEMINI_API_KEY:', env.GEMINI_API_KEY ? '***SET***' : 'NOT SET');
 }
 
 

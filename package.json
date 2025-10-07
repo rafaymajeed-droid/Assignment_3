@@ -14,6 +14,8 @@
 		"db:migrate": "drizzle-kit migrate --config=drizzle.config.json",
 		"db:push": "drizzle-kit push --config=drizzle.config.json",
 		"db:studio": "drizzle-kit studio --config=drizzle.config.json",
+		"db:start": "docker-compose up -d postgres",
+		"db:stop": "docker-compose down",
 		"setup": "node configure-postgresql.js",
 		"docker:dev": "docker-compose up -d",
 		"docker:prod": "docker-compose -f docker-compose.prod.yml up -d",
@@ -43,10 +45,12 @@
 		"vite": "^7.0.4"
 	},
 	"dependencies": {
+		"@ai-sdk/google": "^2.0.17",
 		"@auth/core": "^0.40.0",
 		"@auth/drizzle-adapter": "^1.10.0",
 		"@auth/sveltekit": "^1.10.0",
 		"@types/nodemailer": "^7.0.2",
+		"ai": "^5.0.60",
 		"bcryptjs": "^3.0.2",
 		"crypto": "^1.0.1",
 		"dotenv": "^17.2.3",

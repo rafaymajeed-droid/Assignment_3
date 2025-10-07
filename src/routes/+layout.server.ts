@@ -8,8 +8,9 @@ export const load: LayoutServerLoad = async ({ cookies }) => {
 	if (sessionCookie) {
 		try {
 			const sessionData = JSON.parse(sessionCookie);
-			// Check if session is still valid
-			if (sessionData.expires > Date.now()) {
+			
+			// Check if session is still valid (no expiration = session-only)
+			if (!sessionData.expires || sessionData.expires > Date.now()) {
 				session = {
 					user: {
 						id: sessionData.userId,
