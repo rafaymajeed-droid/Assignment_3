@@ -284,7 +284,7 @@
 									{/if}
 								</button>
 								
-								{#if !isFirstMessage}
+								{#if message.role === 'assistant' && !isFirstMessage}
 									<button
 										on:click={regenerateMessage}
 										class="p-2 text-gray-400 hover:text-white hover:bg-gray-700/50 rounded-lg transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-gray-500/50"

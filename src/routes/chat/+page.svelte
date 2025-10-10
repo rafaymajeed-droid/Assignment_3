@@ -396,6 +396,7 @@
 	// Forking functionality
 	async function handleRegenerate(event: CustomEvent) {
 		const { messageId } = event.detail;
+		console.log(`[REGENERATE] Starting regenerate for message: ${messageId}`);
 		regeneratingMessageId = messageId;
 		
 		try {
@@ -406,12 +407,16 @@
 				}
 			});
 			
+			console.log(`[REGENERATE] POST /api/messages/${messageId}/regenerate ->`, response.status);
+			
 			if (!response.ok) {
 				const errorData = await response.json();
+				console.error('[REGENERATE] Failed:', response.status, errorData);
 				throw new Error(errorData.error || 'Failed to regenerate response');
 			}
 			
 			const responseData = await response.json();
+			console.log('[REGENERATE] Success:', responseData);
 			
 			if (responseData.success && responseData.regeneratedAssistantReply) {
 				// Remove old assistant message and add new one
@@ -427,6 +432,7 @@
 					versionGroupId: responseData.regeneratedAssistantReply.versionGroupId,
 					isActive: responseData.regeneratedAssistantReply.isActive
 				}];
+				console.log('[REGENERATE] UI updated with new message');
 			}
 		} catch (err) {
 			console.error('Regenerate error:', err);
@@ -438,6 +444,7 @@
 
 	async function handleSwitchVersion(event: CustomEvent) {
 		const { messageId, direction } = event.detail;
+		console.log(`[VERSION] Switching ${direction} for message: ${messageId}`);
 		
 		try {
 			const response = await fetch(`/api/messages/${messageId}/versions`, {
@@ -448,8 +455,11 @@
 				body: JSON.stringify({ direction })
 			});
 			
+			console.log(`[VERSION] POST /api/messages/${messageId}/versions ->`, response.status);
+			
             if (!response.ok) {
                 const errorData = await response.json();
+                console.error('[VERSION] Failed:', response.status, errorData);
                 // Show friendly info for boundary case where no target version exists
                 if (errorData && errorData.error === 'Target version not found') {
                     error = 'No more versions in this direction';
@@ -459,10 +469,12 @@
             }
 			
 			const responseData = await response.json();
+			console.log('[VERSION] Success:', responseData);
 			
             if (responseData.success) {
 				// Reload the conversation to get updated messages
 				if (currentConversationId) {
+					console.log('[VERSION] Reloading conversation after version switch...');
 					await loadConversation({ 
 						id: currentConversationId, 
 						title: selectedConversation?.title || 'Chat',
