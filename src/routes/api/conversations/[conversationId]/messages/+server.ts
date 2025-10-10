@@ -29,10 +29,13 @@ export const GET: RequestHandler = async (event) => {
 			return json({ error: 'Conversation not found' }, { status: 404 });
 		}
 		
-		// Get messages for the conversation
+		// Get messages for the conversation (only active messages)
 		const conversationMessages = await db.select()
 			.from(messages)
-			.where(eq(messages.conversationId, conversationId))
+			.where(and(
+				eq(messages.conversationId, conversationId),
+				eq(messages.isActive, true)
+			))
 			.orderBy(messages.createdAt);
 		
 		return json({ 

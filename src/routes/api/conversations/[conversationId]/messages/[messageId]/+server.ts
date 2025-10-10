@@ -52,26 +52,28 @@ export const PUT: RequestHandler = async (event) => {
 			return json({ error: 'Only user messages can be edited' }, { status: 403 });
 		}
 		
-		// Update the message
-		await db.update(messages)
-			.set({ content })
-			.where(eq(messages.id, messageId));
+        // Update the message
+        await db.update(messages)
+            .set({ content, isEdited: true, updatedAt: new Date() })
+            .where(eq(messages.id, messageId));
 		
 		// Update conversation's updatedAt timestamp
 		await db.update(conversations)
 			.set({ updatedAt: new Date() })
 			.where(eq(conversations.id, conversationId));
 		
-		return json({ 
-			success: true,
-			message: { 
-				id: messageId,
-				conversationId,
-				role: message[0].role,
-				content,
-				createdAt: message[0].createdAt
-			} 
-		});
+        return json({ 
+            success: true,
+            message: { 
+                id: messageId,
+                conversationId,
+                role: message[0].role,
+                content,
+                createdAt: message[0].createdAt,
+                updatedAt: new Date(),
+                isEdited: true
+            } 
+        });
 	} catch (error) {
 		console.error('Error updating message:', error);
 		return json({ error: 'Failed to update message' }, { status: 500 });

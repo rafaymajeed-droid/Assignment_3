@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { marked } from 'marked';
 	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
+	import ChatBubble from '$lib/components/ChatBubble.svelte';
 	
 	// Type definitions
 	interface PageData {
@@ -28,6 +29,12 @@
 		role: 'user' | 'assistant';
 		content: string;
 		createdAt?: Date;
+		versionNumber?: number;
+		isEdited?: boolean;
+		parentId?: string;
+		versionGroupId?: string;
+		isActive?: boolean;
+		isStreaming?: boolean;
 	}
 	
 	interface Conversation {
@@ -55,7 +62,10 @@
 	// Edit message state
 	let editingMessageId: string | null = null;
 	let editingContent = '';
-	let editingRef: HTMLTextAreaElement;
+	let editingRef: HTMLTextAreaElement | undefined;
+	
+	// Forking state
+	let regeneratingMessageId: string | null = null;
 	
 	// Auto-scroll to bottom when new messages arrive
 	$: if (messages.length > 0) {
@@ -75,11 +85,7 @@
 	async function startNewChat() {
 		currentConversationId = null;
 		selectedConversation = null;
-		messages = [{
-			id: 'welcome',
-			role: 'assistant',
-			content: `Hello ${data.session.user.name || data.session.user.email}! 👋 I'm your AI assistant. How can I help you today?`
-		}];
+		messages = []; // Empty messages array - user starts the conversation
 		input = '';
 		error = '';
 	}
@@ -90,27 +96,25 @@
 			selectedConversation = conversation;
 			currentConversationId = conversation.id;
 			
-			const response = await fetch(`/api/conversations/${conversation.id}/messages`);
+            const response = await fetch(`/api/conversations/${conversation.id}/messages?t=${Date.now()}`);
 			if (!response.ok) {
 				throw new Error('Failed to load conversation');
 			}
 			
-			const data = await response.json();
-			messages = data.messages || [];
+            const data = await response.json();
+            const apiMessages = (data.messages || []) as any[];
+            // Normalize dates from API (strings) into Date objects for UI helpers
+            messages = apiMessages.map((m) => ({
+                ...m,
+                createdAt: m.createdAt ? new Date(m.createdAt) : undefined
+            }));
 			
-			if (messages.length === 0) {
-				messages = [{
-					id: 'welcome',
-					role: 'assistant',
-					content: `Hello ${data.session.user.name || data.session.user.email}! 👋 I'm your AI assistant. How can I help you today?`
-				}];
-			}
-			
+			// No welcome message - user starts the conversation
 			input = '';
 			error = '';
 		} catch (err) {
 			console.error('Error loading conversation:', err);
-			error = 'Failed to load conversation';
+			error = err instanceof Error ? err.message : 'Failed to load conversation';
 		}
 	}
 	
@@ -153,25 +157,31 @@
 				throw new Error(errorData.error || 'Failed to get AI response');
 			}
 			
-			// Handle JSON response
-			const responseData = await response.json();
-			
-			if (responseData.success && responseData.response) {
-				// Add AI response message
-				const aiMsg: Message = {
-					id: (Date.now() + 1).toString(),
-					role: 'assistant',
-					content: responseData.response
-				};
-				messages = [...messages, aiMsg];
-				
-				// Update conversation ID if this was a new chat
-				if (responseData.conversationId && !currentConversationId) {
-					currentConversationId = responseData.conversationId;
-					// Refresh conversations list
-					await loadConversations();
-				}
-			} else {
+            // Handle JSON response
+            const responseData = await response.json();
+            
+            if (responseData.success) {
+                // Ensure we have a conversation id and selectedConversation
+                if (responseData.conversationId && !currentConversationId) {
+                    currentConversationId = responseData.conversationId;
+                    selectedConversation = {
+                        id: currentConversationId as string,
+                        title: userMessage.substring(0, 50),
+                        createdAt: new Date(),
+                        updatedAt: new Date()
+                    };
+                }
+                // Refresh conversations and reload current conversation to get REAL DB IDs
+                await loadConversations();
+                if (currentConversationId) {
+                    await loadConversation({
+                        id: currentConversationId as string,
+                        title: (selectedConversation && selectedConversation.title) ? selectedConversation.title : 'Chat',
+                        createdAt: selectedConversation?.createdAt || new Date(),
+                        updatedAt: new Date()
+                    });
+                }
+            } else {
 				throw new Error(responseData.error || 'Invalid response format');
 			}
 			
@@ -232,8 +242,8 @@
 		editingContent = '';
 	}
 	
-	// Save edited message
-	async function saveEdit() {
+    // Save edited message
+    async function saveEdit() {
 		if (!editingMessageId || !editingContent.trim()) return;
 		
 		const messageIndex = messages.findIndex(msg => msg.id === editingMessageId);
@@ -244,40 +254,73 @@
 		
 		// If content hasn't changed, just cancel edit
 		if (originalMessage.content === newContent) {
+			console.log('[EDIT] No changes detected, skipping PATCH');
 			cancelEdit();
 			return;
 		}
 		
-		// Update the message locally
-		messages[messageIndex] = { ...originalMessage, content: newContent };
-		
-		// Remove all messages after this one (including AI responses)
-		messages = messages.slice(0, messageIndex + 1);
-		
-		// Update the message in the database
+        // Optimistic update locally, then call forking PATCH and finally reload
+        const previousMessages = [...messages];
+        messages[messageIndex] = { ...originalMessage, content: newContent, isEdited: true };
+        messages = [...messages];
+
+        // Update the message in the database via forking PATCH, then reload
 		try {
-			await fetch(`/api/conversations/${currentConversationId}/messages/${editingMessageId}`, {
-				method: 'PUT',
-				headers: {
-					'Content-Type': 'application/json',
-				},
-				body: JSON.stringify({ content: newContent })
-			});
-			
-			// Resend the message to get a new AI response
-			await resendMessage(newContent);
+			const res = await fetch(`/api/messages/${editingMessageId}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ content: newContent })
+            });
+			console.log(`[EDIT] PATCH /api/messages/${editingMessageId} ->`, res.status);
+            if (!res.ok) {
+				const raw = await res.text();
+				console.error('[EDIT] PATCH failed:', res.status, raw);
+				let parsed: any = null;
+				try { parsed = JSON.parse(raw); } catch {}
+				throw new Error(parsed?.error || `Edit failed (${res.status})`);
+            }
+
+			const editData = await res.json();
+			console.log('[EDIT] PATCH ok, editedMessage:', editData?.editedMessage);
+            const newUserMessageId: string | undefined = editData?.editedMessage?.id;
+
+            // Immediately regenerate assistant reply for the edited message
+            if (newUserMessageId) {
+				const regenRes = await fetch(`/api/messages/${newUserMessageId}/regenerate`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+				console.log(`[REGEN] POST /api/messages/${newUserMessageId}/regenerate ->`, regenRes.status);
+				if (!regenRes.ok) {
+					const raw = await regenRes.text();
+					console.error('[REGEN] POST failed:', regenRes.status, raw);
+				} else {
+					try { console.log('[REGEN] Response:', await regenRes.clone().json()); } catch {}
+				}
+            }
+
+            // After editing/forking, reload conversation to reflect active chain
+            if (currentConversationId) {
+				console.log('[UI] Reloading conversation after edit…');
+                await loadConversation({
+                    id: currentConversationId as string,
+                    title: (selectedConversation && selectedConversation.title) ? selectedConversation.title : 'Chat',
+                    createdAt: selectedConversation?.createdAt || new Date(),
+                    updatedAt: new Date()
+                });
+            }
 			
 		} catch (err) {
-			console.error('Error updating message:', err);
-			error = 'Failed to update message';
-			// Revert the change
-			messages[messageIndex] = originalMessage;
+			console.error('Error updating message (frontend):', err);
+			error = err instanceof Error ? err.message : 'Failed to update message';
+            // Revert optimistically updated UI
+            messages = previousMessages;
 		}
 		
-		cancelEdit();
+        cancelEdit();
 	}
 	
-	// Resend a message (remove subsequent messages and get new AI response)
+    // Resend a message (remove subsequent messages and get new AI response)
 	async function resendMessage(messageContent: string) {
 		isLoading = true;
 		error = '';
@@ -304,17 +347,19 @@
 				throw new Error(errorData.error || 'Failed to get AI response');
 			}
 			
-			const responseData = await response.json();
-			
-			if (responseData.success && responseData.response) {
-				// Add AI response message
-				const aiMsg: Message = {
-					id: (Date.now() + 1).toString(),
-					role: 'assistant',
-					content: responseData.response
-				};
-				messages = [...messages, aiMsg];
-			} else {
+            const responseData = await response.json();
+            
+            if (responseData.success) {
+                // After resend, reload the conversation to align with DB state
+                if (currentConversationId) {
+                    await loadConversation({ 
+                        id: currentConversationId as string, 
+                        title: (selectedConversation && selectedConversation.title) ? selectedConversation.title : 'Chat',
+                        createdAt: selectedConversation?.createdAt || new Date(),
+                        updatedAt: new Date()
+                    });
+                }
+            } else {
 				throw new Error(responseData.error || 'Invalid response format');
 			}
 			
@@ -340,8 +385,7 @@
 	// Configure marked for better table rendering
 	marked.setOptions({
 		breaks: true,
-		gfm: true,
-		mangle: false
+		gfm: true
 	});
 
 	// Function to render markdown content
@@ -349,14 +393,99 @@
 		return marked(content) as string;
 	}
 	
-	// Initialize with welcome message if no conversation is selected
+	// Forking functionality
+	async function handleRegenerate(event: CustomEvent) {
+		const { messageId } = event.detail;
+		regeneratingMessageId = messageId;
+		
+		try {
+			const response = await fetch(`/api/messages/${messageId}/regenerate`, {
+				method: 'POST',
+				headers: {
+					'Content-Type': 'application/json',
+				}
+			});
+			
+			if (!response.ok) {
+				const errorData = await response.json();
+				throw new Error(errorData.error || 'Failed to regenerate response');
+			}
+			
+			const responseData = await response.json();
+			
+			if (responseData.success && responseData.regeneratedAssistantReply) {
+				// Remove old assistant message and add new one
+				messages = messages.filter(msg => msg.id !== messageId);
+				messages = [...messages, {
+					id: responseData.regeneratedAssistantReply.id,
+					role: 'assistant',
+					content: responseData.regeneratedAssistantReply.content,
+					createdAt: new Date(responseData.regeneratedAssistantReply.createdAt),
+					versionNumber: responseData.regeneratedAssistantReply.versionNumber,
+					isEdited: responseData.regeneratedAssistantReply.isEdited,
+					parentId: responseData.regeneratedAssistantReply.parentId,
+					versionGroupId: responseData.regeneratedAssistantReply.versionGroupId,
+					isActive: responseData.regeneratedAssistantReply.isActive
+				}];
+			}
+		} catch (err) {
+			console.error('Regenerate error:', err);
+			error = err instanceof Error ? err.message : 'Failed to regenerate response';
+		} finally {
+			regeneratingMessageId = null;
+		}
+	}
+
+	async function handleSwitchVersion(event: CustomEvent) {
+		const { messageId, direction } = event.detail;
+		
+		try {
+			const response = await fetch(`/api/messages/${messageId}/versions`, {
+				method: 'POST',
+				headers: {
+					'Content-Type': 'application/json',
+				},
+				body: JSON.stringify({ direction })
+			});
+			
+            if (!response.ok) {
+                const errorData = await response.json();
+                // Show friendly info for boundary case where no target version exists
+                if (errorData && errorData.error === 'Target version not found') {
+                    error = 'No more versions in this direction';
+                    return;
+                }
+                throw new Error(errorData.error || 'Failed to switch version');
+            }
+			
+			const responseData = await response.json();
+			
+            if (responseData.success) {
+				// Reload the conversation to get updated messages
+				if (currentConversationId) {
+					await loadConversation({ 
+						id: currentConversationId, 
+						title: selectedConversation?.title || 'Chat',
+						createdAt: selectedConversation?.createdAt || new Date(),
+						updatedAt: new Date()
+					});
+				}
+			}
+		} catch (err) {
+			console.error('Switch version error:', err);
+			error = err instanceof Error ? err.message : 'Failed to switch version';
+		}
+	}
+
+	function handleCopy(event: CustomEvent) {
+		// Copy functionality is handled in the ChatBubble component
+		console.log('Message copied:', event.detail.messageId);
+	}
+	
+	// Initialize with empty messages - user starts the conversation
 	onMount(() => {
 		if (messages.length === 0) {
-			messages = [{
-				id: 'welcome',
-				role: 'assistant',
-				content: `Hello ${data.session.user.name || data.session.user.email}! 👋 I'm your AI assistant. How can I help you today?`
-			}];
+			messages = []; // Empty - user starts the conversation
 		}
 	});
 </script>
@@ -423,16 +552,17 @@
 								const response = await fetch('/api/debug/conversations');
 								const result = await response.json();
 								if (response.ok) {
-									alert(`📊 Database Status:\n\nConversations: ${result.conversationCount}\nMessages: ${result.messageCount}\n\nConversation IDs:\n${result.conversations.map(c => c.id).join('\n')}`);
+									alert(`📊 Database Status:\n\nConversations: ${result.conversationCount}\nMessages: ${result.messageCount}\n\nConversation IDs:\n${result.conversations.map((c: any) => c.id).join('\n')}`);
 								} else {
 									alert(`❌ Error: ${result.error}`);
 								}
 							} catch (error) {
-								alert(`❌ Error: ${error.message}`);
+								alert(`❌ Error: ${error instanceof Error ? error.message : 'Unknown error'}`);
 							}
 						}}
 						class="p-2 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors duration-200 group"
 						title="Check database status"
+						aria-label="Check database status"
 					>
 						<svg class="w-4 h-4 text-gray-500 dark:text-gray-400 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
@@ -450,6 +580,7 @@
 							}}
 							class="p-2 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors duration-200 group"
 							title="Clear conversations list"
+							aria-label="Clear conversations list"
 						>
 							<svg class="w-4 h-4 text-gray-500 dark:text-gray-400 group-hover:text-red-600 dark:group-hover:text-red-400 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 								<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
@@ -469,12 +600,13 @@
 											alert(`❌ Error: ${result.error}`);
 										}
 									} catch (error) {
-										alert(`❌ Error: ${error.message}`);
+										alert(`❌ Error: ${error instanceof Error ? error.message : 'Unknown error'}`);
 									}
 								}
 							}}
 							class="p-2 rounded-lg hover:bg-red-100 dark:hover:bg-red-900/30 transition-colors duration-200 group"
 							title="Delete all conversations from database"
+							aria-label="Delete all conversations from database"
 						>
 							<svg class="w-4 h-4 text-gray-500 dark:text-gray-400 group-hover:text-red-700 dark:group-hover:text-red-300 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 								<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z"></path>
@@ -518,29 +650,9 @@
 		<div class="p-6 border-t border-white/20 dark:border-gray-700/50">
 			<div class="flex items-center space-x-3">
 				<div class="w-10 h-10 rounded-xl overflow-hidden shadow-lg">
-					{#if data.session.user.image}
-						<img 
-							src={data.session.user.image} 
-							alt="" 
-							class="w-full h-full object-cover"
-							on:error={(e) => {
-								// Fallback to text avatar if image fails to load
-								const target = e.target as HTMLImageElement;
-								const fallback = target.nextElementSibling as HTMLElement;
-								if (target && fallback) {
-									target.style.display = 'none';
-									fallback.style.display = 'flex';
-								}
-							}}
-						/>
-						<div class="w-full h-full bg-gradient-to-r from-blue-500 to-purple-600 flex items-center justify-center text-white text-sm font-bold" style="display: none;">
-							{data.session.user.name ? data.session.user.name.charAt(0).toUpperCase() : (data.session.user.email || 'U').charAt(0).toUpperCase()}
-						</div>
-					{:else}
 						<div class="w-full h-full bg-gradient-to-r from-blue-500 to-purple-600 flex items-center justify-center text-white text-sm font-bold">
 							{data.session.user.name ? data.session.user.name.charAt(0).toUpperCase() : (data.session.user.email || 'U').charAt(0).toUpperCase()}
 						</div>
-					{/if}
 				</div>
 				<div class="flex-1 min-w-0">
 					<div class="text-sm font-semibold truncate text-gray-900 dark:text-gray-100">{data.session.user.name || data.session.user.email}</div>
@@ -582,107 +694,43 @@
 		
 		<!-- Messages -->
 		<div class="flex-1 overflow-y-auto p-6 space-y-6">
-			{#each messages as message, index}
-				<div class="flex {message.role === 'user' ? 'justify-end' : 'justify-start'} animate-fade-in" style="animation-delay: {index * 100}ms">
-					<div class="flex max-w-3xl {message.role === 'user' ? 'flex-row-reverse' : 'flex-row'} space-x-4">
-						<!-- Avatar -->
-						<div class="flex-shrink-0">
-							{#if message.role === 'assistant'}
-								<div class="w-10 h-10 bg-gradient-to-r from-purple-600 to-blue-600 rounded-2xl flex items-center justify-center shadow-lg">
-									<svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-										<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path>
-									</svg>
-								</div>
-							{:else}
-								<div class="w-10 h-10 rounded-2xl overflow-hidden shadow-lg">
-									{#if data.session.user.image}
-										<img 
-											src={data.session.user.image} 
-											alt="" 
-											class="w-full h-full object-cover"
-											on:error={(e) => {
-												// Fallback to text avatar if image fails to load
-												const target = e.target as HTMLImageElement;
-												const fallback = target.nextElementSibling as HTMLElement;
-												if (target && fallback) {
-													target.style.display = 'none';
-													fallback.style.display = 'flex';
-												}
-											}}
-										/>
-										<div class="w-full h-full bg-gradient-to-r from-blue-500 to-indigo-600 flex items-center justify-center text-white text-sm font-bold" style="display: none;">
-											{data.session.user.name ? data.session.user.name.charAt(0).toUpperCase() : (data.session.user.email || 'U').charAt(0).toUpperCase()}
-										</div>
-									{:else}
-										<div class="w-full h-full bg-gradient-to-r from-blue-500 to-indigo-600 flex items-center justify-center text-white text-sm font-bold">
-											{data.session.user.name ? data.session.user.name.charAt(0).toUpperCase() : (data.session.user.email || 'U').charAt(0).toUpperCase()}
-										</div>
-									{/if}
-								</div>
-							{/if}
-						</div>
-						
-						<!-- Message Content -->
-						<div class="group relative">
-							{#if message.role === 'user' && editingMessageId === message.id}
-								<!-- Edit Mode -->
-								<div class="bg-white/90 dark:bg-gray-800/90 backdrop-blur-sm rounded-2xl px-6 py-4 shadow-xl border border-white/20 dark:border-gray-700/50">
-									<div class="space-y-4">
-										<textarea
-											bind:this={editingRef}
-											bind:value={editingContent}
-											on:keydown={handleEditKeyDown}
-											class="w-full px-4 py-3 border border-gray-200 dark:border-gray-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none dark:bg-gray-700 dark:text-white text-sm bg-white/50 dark:bg-gray-800/50 backdrop-blur-sm"
-											rows="3"
-											placeholder="Edit your message..."
-										></textarea>
-										<div class="flex space-x-3">
-											<button
-												on:click={saveEdit}
-												disabled={!editingContent.trim()}
-												class="px-4 py-2 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white rounded-xl text-sm font-medium transition-all duration-300 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
-											>
-												Save Changes
-											</button>
-											<button
-												on:click={cancelEdit}
-												class="px-4 py-2 bg-gradient-to-r from-gray-500 to-gray-600 hover:from-gray-600 hover:to-gray-700 text-white rounded-xl text-sm font-medium transition-all duration-300 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5"
-											>
-												Cancel
-											</button>
-										</div>
-									</div>
-								</div>
-							{:else}
-								<!-- Normal Message Display -->
-								<div class="bg-white/90 dark:bg-gray-800/90 backdrop-blur-sm rounded-2xl px-6 py-4 shadow-xl border border-white/20 dark:border-gray-700/50 hover:shadow-2xl transition-all duration-300 group-hover:scale-[1.02]">
-									{#if message.role === 'assistant'}
-										<div class="text-sm text-gray-900 dark:text-gray-100 leading-relaxed prose prose-sm dark:prose-invert max-w-none">
-											{@html renderMarkdown(message.content)}
-										</div>
-									{:else}
-										<p class="text-sm whitespace-pre-wrap text-gray-900 dark:text-gray-100 leading-relaxed">{message.content}</p>
-									{/if}
-									
-									<!-- Edit Button (only for user messages) -->
-									{#if message.role === 'user' && message.id !== 'welcome'}
-										<button
-											on:click={() => startEditMessage(message)}
-											class="absolute -top-2 -right-2 opacity-0 group-hover:opacity-100 transition-all duration-300 p-2 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 rounded-xl shadow-lg hover:shadow-xl transform hover:scale-110"
-											title="Edit message"
-											aria-label="Edit message"
-										>
-											<svg class="w-4 h-4 text-gray-600 dark:text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-												<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
-											</svg>
-										</button>
-									{/if}
-								</div>
-							{/if}
-						</div>
+			{#if messages.length === 0}
+				<!-- Empty State -->
+				<div class="flex flex-col items-center justify-center h-full text-center">
+					<div class="mb-6">
+						<svg class="w-16 h-16 text-gray-400 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+						</svg>
+					</div>
+					<h3 class="text-xl font-semibold text-gray-900 dark:text-white mb-2">
+						Start a New Conversation
+					</h3>
+					<p class="text-gray-600 dark:text-gray-400 mb-6 max-w-md">
+						Begin by typing your first message below. I'm here to help you with any questions or tasks you have!
+					</p>
+					<div class="flex items-center space-x-2 text-sm text-gray-500 dark:text-gray-400">
+						<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+						</svg>
+						<span>Powered by Gemini AI</span>
 					</div>
 				</div>
-			{/each}
+			{:else}
+				{#each messages as message, index}
+					<ChatBubble
+						{message}
+						isEditing={editingMessageId === message.id}
+						bind:editingContent={editingContent}
+						onEdit={() => startEditMessage(message)}
+						onSave={saveEdit}
+						onCancel={cancelEdit}
+						isFirstMessage={index === 0}
+						on:regenerate={handleRegenerate}
+						on:switchVersion={handleSwitchVersion}
+						on:copy={handleCopy}
+					/>
+				{/each}
+			{/if}
 			
 			<!-- Loading indicator -->
 			{#if isLoading}
