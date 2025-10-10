@@ -62,7 +62,9 @@
 	}
 	
 	function regenerateMessage() {
-		dispatch('regenerate', { messageId: message.id });
+    // For AI messages, regenerate should target the parent user message
+    const targetId = message.role === 'assistant' && message.parentId ? message.parentId : message.id;
+    dispatch('regenerate', { messageId: targetId });
 	}
 
 	function switchVersion(direction: 'prev' | 'next') {
