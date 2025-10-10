@@ -396,18 +396,40 @@
 	// Forking functionality
 	async function handleRegenerate(event: CustomEvent) {
 		const { messageId } = event.detail;
-		console.log(`[REGENERATE] Starting regenerate for message: ${messageId}`);
-		regeneratingMessageId = messageId;
+		// Resolve to the closest ancestor USER message (some older AI messages may have assistant parents)
+		function findMessageById(id: string | null | undefined) {
+			return messages.find((m) => m.id === id);
+		}
+		function resolveUserMessageId(startId: string): string | null {
+			let node = findMessageById(startId);
+			const visited = new Set<string>();
+			while (node && !visited.has(node.id)) {
+				visited.add(node.id);
+				if (node.role === 'user') return node.id;
+				node = node.parentId ? findMessageById(node.parentId) : undefined;
+			}
+			return null;
+		}
+
+		const targetUserId = resolveUserMessageId(messageId);
+		if (!targetUserId) {
+			console.warn('[REGENERATE] Could not resolve user message for', messageId);
+			error = 'User message not found';
+			return;
+		}
+
+		console.log(`[REGENERATE] Starting regenerate for user message: ${targetUserId}`);
+		regeneratingMessageId = targetUserId;
 		
 		try {
-			const response = await fetch(`/api/messages/${messageId}/regenerate`, {
+			const response = await fetch(`/api/messages/${targetUserId}/regenerate`, {
 				method: 'POST',
 				headers: {
 					'Content-Type': 'application/json',
 				}
 			});
 			
-			console.log(`[REGENERATE] POST /api/messages/${messageId}/regenerate ->`, response.status);
+			console.log(`[REGENERATE] POST /api/messages/${targetUserId}/regenerate ->`, response.status);
 			
 			if (!response.ok) {
 				const errorData = await response.json();
@@ -418,21 +440,17 @@
 			const responseData = await response.json();
 			console.log('[REGENERATE] Success:', responseData);
 			
-			if (responseData.success && responseData.regeneratedAssistantReply) {
-				// Remove old assistant message and add new one
-				messages = messages.filter(msg => msg.id !== messageId);
-				messages = [...messages, {
-					id: responseData.regeneratedAssistantReply.id,
-					role: 'assistant',
-					content: responseData.regeneratedAssistantReply.content,
-					createdAt: new Date(responseData.regeneratedAssistantReply.createdAt),
-					versionNumber: responseData.regeneratedAssistantReply.versionNumber,
-					isEdited: responseData.regeneratedAssistantReply.isEdited,
-					parentId: responseData.regeneratedAssistantReply.parentId,
-					versionGroupId: responseData.regeneratedAssistantReply.versionGroupId,
-					isActive: responseData.regeneratedAssistantReply.isActive
-				}];
-				console.log('[REGENERATE] UI updated with new message');
+			if (responseData.success) {
+				// Reload conversation to reflect DB state and newest AI reply
+				if (currentConversationId) {
+					console.log('[REGENERATE] Reloading conversation after regenerate...');
+					await loadConversation({
+						id: currentConversationId,
+						title: selectedConversation?.title || 'Chat',
+						createdAt: selectedConversation?.createdAt || new Date(),
+						updatedAt: new Date()
+					});
+				}
 			}
 		} catch (err) {
 			console.error('Regenerate error:', err);
@@ -737,6 +755,7 @@
 						onSave={saveEdit}
 						onCancel={cancelEdit}
 						isFirstMessage={index === 0}
+						isParentFirst={message.role === 'assistant' && messages.findIndex(m => m.id === message.parentId) === 0}
 						on:regenerate={handleRegenerate}
 						on:switchVersion={handleSwitchVersion}
 						on:copy={handleCopy}

@@ -1,6 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { google } from '@ai-sdk/google';
-import { generateText } from 'ai';
+import { GoogleGenerativeAI } from '@google/generative-ai';
 import { db } from '$lib/db';
 import { conversations, messages } from '$lib/schema';
 import { eq, and, desc, asc, sql } from 'drizzle-orm';
@@ -56,23 +55,10 @@ export const POST: RequestHandler = async (event) => {
 			return json({ error: 'Conversation not found' }, { status: 404 });
 		}
 
-		// Check if this is the first message in the conversation
-		const firstMessage = await db.select()
-			.from(messages)
-			.where(and(
-				eq(messages.conversationId, userMessage.conversationId),
-				eq(messages.isActive, true)
-			))
-			.orderBy(messages.createdAt)
-			.limit(1)
-			.then(res => res[0]);
-
-		if (firstMessage && firstMessage.id === userMessage.id) {
-			return json({ error: 'Cannot regenerate response to the first message' }, { status: 400 });
-		}
+        // Allow regenerating even for the first message to improve UX
 
 		// Find existing assistant response to this user message (active)
-		const existingAssistantMessage = await db
+        const existingAssistantMessage = await db
 			.select()
 			.from(messages)
 			.where(
@@ -103,36 +89,25 @@ export const POST: RequestHandler = async (event) => {
 			)
 			.orderBy(asc(messages.createdAt));
 
-		// Configure Gemini with API key
-		const model = google('gemini-2.0-flash-exp');
+        // Configure Gemini SDK and build chat history like the reference implementation
+        const genAI = new GoogleGenerativeAI(env.GOOGLE_GENERATIVE_AI_API_KEY);
+        const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash-exp' });
 
-		// Generate response (non-streaming for now)
-		const result = await generateText({
-			model,
-			messages: conversationContext.map(msg => ({
-				role: msg.role,
-				content: msg.content
-			})),
-			system: `You are a helpful AI assistant integrated into a user authentication system. 
-			Be friendly, helpful, and professional. Keep responses concise but informative.
-			If asked about the system, you can mention it's a secure authentication platform with OAuth support.
-			
-			IMPORTANT FORMATTING RULES:
-			- When creating tables, use proper markdown table format with | separators
-			- Always make table headers bold using **text** syntax
-			- Use **bold** for important headings, key terms, and emphasis
-			- Use proper markdown formatting for lists, code, and other elements
-			- Ensure tables are properly formatted and readable
-			- When users ask for tables, create well-structured markdown tables with clear headers`,
-		});
+        const history = conversationContext.slice(0, -1).map((msg: any) => ({
+            role: msg.role === 'assistant' ? 'model' : 'user',
+            parts: [{ text: msg.content }]
+        }));
 
-		console.log('✅ AI response generated successfully');
+        const chat = model.startChat({ history });
+        const chatResult = await chat.sendMessage(userMessage.content);
+        const resultText = chatResult.response.text();
+        console.log('✅ AI response generated successfully');
 
 		// Save new assistant response as a branch/version
 		let regeneratedAssistantReply = null;
 		let deactivatedIds = [];
 		
-		if (existingAssistantMessage) {
+        if (existingAssistantMessage) {
 			// Determine the version group and next version number
 			const groupId = existingAssistantMessage.versionGroupId;
 			const maxVersion = await db
@@ -157,13 +132,13 @@ export const POST: RequestHandler = async (event) => {
             const descRows = Array.isArray(descendantsResult) ? descendantsResult : (descendantsResult as any).rows;
             deactivatedIds = descRows?.map((r: any) => r.id) || [];
 
-			// Insert the new assistant reply into the same version group
+            // Insert the new assistant reply into the same version group
 			[regeneratedAssistantReply] = await db
 				.insert(messages)
 				.values({
 					id: nanoid(),
 					conversationId: userMessage.conversationId,
-					content: result.text,
+                    content: resultText,
 					role: 'assistant',
 					parentId: userMessage.id,
 					versionGroupId: groupId,
@@ -174,24 +149,24 @@ export const POST: RequestHandler = async (event) => {
 					updatedAt: new Date()
 				})
 				.returning();
-		} else {
-			// No existing assistant version: create the first one
-			[regeneratedAssistantReply] = await db
-				.insert(messages)
-				.values({
-					id: nanoid(),
-					conversationId: userMessage.conversationId,
-					content: result.text,
-					role: 'assistant',
-					parentId: userMessage.id,
-					versionNumber: 1,
-					isEdited: false,
-					isActive: true,
-					createdAt: new Date(),
-					updatedAt: new Date()
-				})
-				.returning();
-		}
+        } else {
+            // No existing assistant version: create the first one with a new group
+            [regeneratedAssistantReply] = await db
+                .insert(messages)
+                .values({
+                    id: nanoid(),
+                    conversationId: userMessage.conversationId,
+                    content: resultText,
+                    role: 'assistant',
+                    parentId: userMessage.id,
+                    versionNumber: 1,
+                    isEdited: false,
+                    isActive: true,
+                    createdAt: new Date(),
+                    updatedAt: new Date()
+                })
+                .returning();
+        }
 
 		return json({ 
 			success: true,

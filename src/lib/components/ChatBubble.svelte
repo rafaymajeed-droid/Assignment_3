@@ -23,6 +23,8 @@
 	
 	// Check if this is the first message in the conversation
 	export let isFirstMessage = false;
+// For AI messages: whether the parent user message is the first message
+export let isParentFirst = false;
 	
 	// Show popup for first message edit restriction
 	let showFirstMessagePopup = false;
@@ -286,7 +288,7 @@
 									{/if}
 								</button>
 								
-								{#if message.role === 'assistant' && !isFirstMessage}
+                                {#if message.role === 'assistant' && !isParentFirst}
 									<button
 										on:click={regenerateMessage}
 										class="p-2 text-gray-400 hover:text-white hover:bg-gray-700/50 rounded-lg transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-gray-500/50"

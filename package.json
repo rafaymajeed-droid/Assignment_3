@@ -49,6 +49,7 @@
 		"@auth/core": "^0.40.0",
 		"@auth/drizzle-adapter": "^1.10.0",
 		"@auth/sveltekit": "^1.10.0",
+		"@google/generative-ai": "^0.24.1",
 		"@types/nodemailer": "^7.0.2",
 		"ai": "^5.0.60",
 		"bcryptjs": "^3.0.2",
