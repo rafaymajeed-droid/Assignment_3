@@ -1,9 +1,9 @@
 version: '3.8'
 
 services:
-  # PostgreSQL Database
+  # PostgreSQL Database with pgvector extension
   postgres:
-    image: postgres:13-alpine
+    image: pgvector/pgvector:pg15
     container_name: auth-app-postgres
     restart: unless-stopped
     environment:
@@ -36,6 +36,28 @@ services:
     networks:
       - auth-network
     command: redis-server --appendonly yes
+
+  # Python Embedding Service
+  embed-api:
+    build:
+      context: ./embed-api
+      dockerfile: Dockerfile
+    container_name: auth-app-embed-api
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2
+      - PORT=8000
+      - HOST=0.0.0.0
+    networks:
+      - auth-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
 
 volumes:
   postgres_data:

@@ -1,4 +1,17 @@
-import { pgTable, serial, text, timestamp, boolean, integer, uuid } from 'drizzle-orm/pg-core';
+import { pgTable, serial, text, timestamp, boolean, integer, uuid, jsonb, real, customType } from 'drizzle-orm/pg-core';
+
+// Define custom vector type for pgvector
+const vector = customType<{ data: number[]; driverData: string }>({
+	dataType() {
+		return 'vector(384)';
+	},
+	fromDriver(value: string): number[] {
+		return value.slice(1, -1).split(',').map(Number);
+	},
+	toDriver(value: number[]): string {
+		return `[${value.join(',')}]`;
+	},
+});
 
 export const users = pgTable('users', {
   id: text('id').primaryKey(),
@@ -81,6 +94,37 @@ export const messages = pgTable('messages', {
 	updatedAt: timestamp('updatedAt').defaultNow().notNull(),
 });
 
+// Documents table - stores file information and metadata
+export const documents = pgTable('documents', {
+	id: text('id').primaryKey(),
+	userId: text('userId').notNull().references(() => users.id, { onDelete: 'cascade' }),
+	fileName: text('fileName').notNull(),
+	// Store raw text content for .txt uploads when required by existing DB schema
+	content: text('content'),
+	fileSize: integer('fileSize'), // in bytes
+	mimeType: text('mimeType'),
+	createdAt: timestamp('createdAt').defaultNow().notNull(),
+	updatedAt: timestamp('updatedAt').defaultNow().notNull(),
+});
+
+// Chunks table - stores text content broken down from documents
+export const chunks = pgTable('chunks', {
+	id: text('id').primaryKey(),
+	documentId: text('documentId').notNull().references(() => documents.id, { onDelete: 'cascade' }),
+	content: text('content').notNull(),
+	chunkIndex: integer('chunkIndex').notNull(), // order within the document
+	createdAt: timestamp('createdAt').defaultNow().notNull(),
+});
+
+// Embeddings table - stores vector embeddings for chunks
+export const embeddings = pgTable('embeddings', {
+	id: text('id').primaryKey(),
+	chunkId: text('chunkId').notNull().references(() => chunks.id, { onDelete: 'cascade' }),
+	vector: vector('vector').notNull(), // pgvector column for embeddings (384 dimensions for all-MiniLM-L6-v2)
+	model: text('model').notNull().default('all-MiniLM-L6-v2'), // which embedding model was used
+	createdAt: timestamp('createdAt').defaultNow().notNull(),
+});
+
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
 export type Account = typeof accounts.$inferSelect;
@@ -92,3 +136,11 @@ export type Conversation = typeof conversations.$inferSelect;
 export type NewConversation = typeof conversations.$inferInsert;
 export type Message = typeof messages.$inferSelect;
 export type NewMessage = typeof messages.$inferInsert;
+
+// New types for vector storage tables
+export type Document = typeof documents.$inferSelect;
+export type NewDocument = typeof documents.$inferInsert;
+export type Chunk = typeof chunks.$inferSelect;
+export type NewChunk = typeof chunks.$inferInsert;
+export type Embedding = typeof embeddings.$inferSelect;
+export type NewEmbedding = typeof embeddings.$inferInsert;

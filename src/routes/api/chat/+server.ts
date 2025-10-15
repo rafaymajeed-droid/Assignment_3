@@ -16,12 +16,13 @@ export const POST: RequestHandler = async (event) => {
 		
 		// Check if Gemini API key is configured
 		if (!env.GOOGLE_GENERATIVE_AI_API_KEY) {
+			console.error('❌ No Gemini API key found in environment');
 			return json({ 
 				error: 'AI service not configured. Please contact administrator.' 
 			}, { status: 503 });
 		}
 
-		const { messages: messageHistory, conversationId, newMessage, isResend } = await event.request.json();
+		const { messages: messageHistory, conversationId, newMessage, isResend, documentId } = await event.request.json();
 
 		if (!messageHistory || !Array.isArray(messageHistory)) {
 			return json({ 
@@ -39,6 +40,9 @@ export const POST: RequestHandler = async (event) => {
 			useStream
 		});
 
+		// Set the API key as a global environment variable for the Google AI SDK
+		process.env.GOOGLE_GENERATIVE_AI_API_KEY = env.GOOGLE_GENERATIVE_AI_API_KEY;
+		
 		// Configure Gemini with API key
 		const model = google('gemini-2.0-flash-exp');
 
@@ -97,9 +101,12 @@ export const POST: RequestHandler = async (event) => {
 			const stream = new ReadableStream({
 				async start(controller) {
 					try {
-						const result = await streamText({
+			const result = await streamText({
 							model,
-							messages: messageHistory,
+				messages: [
+					...(documentId ? [{ role: 'system', content: `Only use the user's uploaded document with id ${documentId} as the primary source. If the user asks about the file, operate strictly on its contents.` }] : []),
+					...messageHistory
+				],
 							system: `You are a helpful AI assistant integrated into a user authentication system.
 						Be friendly, helpful, and professional. Keep responses concise but informative.
 						If asked about the system, you can mention it's a secure authentication platform with OAuth support.
@@ -163,7 +170,10 @@ export const POST: RequestHandler = async (event) => {
 		// Fallback: non-streaming JSON response (current behavior)
 		const result = await generateText({
 			model,
-			messages: messageHistory,
+			messages: [
+				...(documentId ? [{ role: 'system', content: `Only use the user's uploaded document with id ${documentId} as the primary source. If the user asks about the file, operate strictly on its contents.` }] : []),
+				...messageHistory
+			],
 			system: `You are a helpful AI assistant integrated into a user authentication system. 
 		Be friendly, helpful, and professional. Keep responses concise but informative.
 		If asked about the system, you can mention it's a secure authentication platform with OAuth support.

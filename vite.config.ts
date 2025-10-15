@@ -30,6 +30,10 @@ export default defineConfig(({ mode }) => {
 		},
 		optimizeDeps: {
 			exclude: ['pg', 'pg-native']
-		}
+		},
+		// Note: Avoid aliasing Node builtins to browser polyfills in SvelteKit.
+		// This can inject CJS bundles into the client/SSR runtime and cause errors like
+		// "exports is not defined" during dev overlay. If crypto is required, use Web Crypto
+		// (globalThis.crypto.subtle) or isolate Node-only code to server-side modules.
 	};
 });

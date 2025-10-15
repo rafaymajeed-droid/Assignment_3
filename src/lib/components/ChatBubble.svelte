@@ -34,6 +34,23 @@ export let isParentFirst = false;
 	let textareaElement: HTMLTextAreaElement;
 	let showActions = false;
 	let copySuccess = false;
+
+	function isFileTile(content: string): boolean {
+		return typeof content === 'string' && content.startsWith('[[file:') && content.endsWith(']]');
+	}
+
+	function parseFileTile(content: string): { name: string; size: number; type: string; id?: string } | null {
+		try {
+			const inner = content.slice(7, -2);
+			const [name, sizeStr, type, id] = inner.split('|');
+			return { name, size: parseInt(sizeStr || '0', 10) || 0, type: type || 'Text files', id };
+		} catch {
+			return null;
+		}
+	}
+
+	$: isFileMessage = isFileTile(message.content);
+	$: fileMeta = isFileMessage ? parseFileTile(message.content) : null;
 	
 	function handleKeydown(event: KeyboardEvent) {
 		if (event.key === 'Enter' && !event.shiftKey) {
@@ -256,8 +273,20 @@ export let isParentFirst = false;
 							role="group"
 						>
 							<!-- Message Content -->
-							<div class="prose prose-invert max-w-none text-sm leading-relaxed">
-								{@html marked(message.content)}
+                            <div class="prose prose-invert max-w-none text-sm leading-relaxed">
+                                {#if isFileMessage && fileMeta}
+                                <div class="inline-flex">
+                                    <div class="flex items-center space-x-2 bg-gray-700/40 rounded-xl px-3 py-2">
+                                        <span>📄</span>
+                                        <span class="text-xs px-2 py-0.5 rounded bg-gray-600 text-white">Document</span>
+                                        <a class="text-sm font-medium underline hover:no-underline" href={`/api/documents/${fileMeta.id || message.versionGroupId || ''}?download=0`} target="_blank" rel="noopener noreferrer">{fileMeta.name}</a>
+                                        <a class="text-xs text-blue-400 underline hover:no-underline" href={`/api/documents/${fileMeta.id || message.versionGroupId || ''}?download=1`} target="_blank" rel="noopener noreferrer">download</a>
+                                        <span class="text-xs text-gray-400">{Math.round(fileMeta.size/1024)} KB</span>
+                                    </div>
+                                </div>
+                                {:else}
+                                {@html marked(message.content)}
+                                {/if}
 								{#if message.isStreaming}
 									<span class="typing-cursor">|</span>
 								{/if}

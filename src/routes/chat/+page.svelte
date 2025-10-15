@@ -4,6 +4,9 @@
 	import { marked } from 'marked';
 	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
 	import ChatBubble from '$lib/components/ChatBubble.svelte';
+	import FileUpload from '$lib/components/FileUpload.svelte';
+	import FileAttachment from '$lib/components/FileAttachment.svelte';
+	import { clientFileProcessor } from '$lib/clientFileProcessor';
 	
 	// Type definitions
 	interface PageData {
@@ -58,6 +61,21 @@
 	let messages: Message[] = [];
 	let selectedConversation: Conversation | null = null;
 	let refreshingConversations = false;
+	let activeDocumentId: string | null = null;
+	
+	// File upload state
+	let showFileUpload = false;
+	let uploadingFile = false;
+	let uploadedFiles: Array<{
+		id: string;
+		fileName: string;
+		fileSize: number;
+		fileType: string;
+		status: 'uploading' | 'processing' | 'completed' | 'error';
+		progress: number;
+		error?: string;
+		documentId?: string;
+	}> = [];
 	
 	// Edit message state
 	let editingMessageId: string | null = null;
@@ -148,7 +166,8 @@
 						content: msg.content
 					})),
 					conversationId: currentConversationId,
-					newMessage: userMessage
+					newMessage: userMessage,
+					documentId: activeDocumentId
 				})
 			});
 			
@@ -511,6 +530,94 @@
 		// Copy functionality is handled in the ChatBubble component
 		console.log('Message copied:', event.detail.messageId);
 	}
+
+	// File upload handlers
+	async function handleFileParsed(event: CustomEvent) {
+		const { file, parsedFile, fileName, fileSize, fileType } = event.detail;
+		
+		const fileId = Date.now().toString();
+		
+		// Add file to uploaded files list
+		uploadedFiles = [...uploadedFiles, {
+			id: fileId,
+			fileName,
+			fileSize,
+			fileType,
+			status: 'processing',
+			progress: 0
+		}];
+
+		try {
+			uploadingFile = true;
+			
+			// Process the file through the client file processor
+			const result = await clientFileProcessor.processFile(file, data.session.user.id);
+			
+			if (!result.success) {
+				throw new Error(result.error || 'Processing failed');
+			}
+			
+			// Update file status
+			uploadedFiles = uploadedFiles.map(f => 
+				f.id === fileId 
+					? { ...f, status: 'completed', progress: 100, documentId: result.documentId }
+					: f
+			);
+
+			// Set this uploaded document as the active context for the chat
+			activeDocumentId = result.documentId ?? null;
+
+			// UX: hide the upload area after a successful upload
+			showFileUpload = false;
+
+			// Add a compact file tile message into the chat on the USER side (ChatGPT-style)
+			const fileTileMessage: Message = {
+				id: `file-${fileId}`,
+				role: 'user',
+				// Use documentId in versionGroupId to preserve it for rendering links
+				versionGroupId: result.documentId,
+				content: `[[file:${fileName}|${fileSize}|${fileType}|${result.documentId}]]`,
+				createdAt: new Date()
+			};
+			messages = [...messages, fileTileMessage];
+
+			// Persist the file tile as a message linked to the conversation so it reappears on reload
+			if (currentConversationId) {
+				try {
+					await fetch(`/api/conversations/${currentConversationId}/messages`, {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ role: 'user', content: fileTileMessage.content })
+					});
+				} catch (e) {
+					console.warn('Failed to persist file tile message', e);
+				}
+			}
+
+			// Remove the bottom-left uploaded-files tile once it has been promoted to chat
+			uploadedFiles = uploadedFiles.filter(f => f.id !== fileId);
+			
+		} catch (err) {
+			console.error('File processing error:', err);
+			
+			// Update file status to error
+			uploadedFiles = uploadedFiles.map(f => 
+				f.id === fileId 
+					? { ...f, status: 'error', error: err instanceof Error ? err.message : 'Processing failed' }
+					: f
+			);
+		} finally {
+			uploadingFile = false;
+		}
+	}
+
+	function toggleFileUpload() {
+		showFileUpload = !showFileUpload;
+	}
+
+	function removeUploadedFile(fileId: string) {
+		uploadedFiles = uploadedFiles.filter(f => f.id !== fileId);
+	}
 	
 	// Initialize with empty messages - user starts the conversation
 	onMount(() => {
@@ -807,21 +914,81 @@
 		
 		<!-- Input Area -->
 		<div class="p-6 bg-white/80 dark:bg-gray-800/80 backdrop-blur-md border-t border-white/20 dark:border-gray-700/50 shadow-lg">
+			<!-- File Upload Section -->
+			{#if showFileUpload}
+				<div class="mb-4">
+					<FileUpload
+						disabled={isLoading || uploadingFile}
+						maxFileSize={10 * 1024 * 1024}
+						on:fileParsed={handleFileParsed}
+					/>
+				</div>
+			{/if}
+
+			<!-- Uploaded Files Display -->
+			{#if uploadedFiles.length > 0}
+				<div class="mb-4 space-y-2">
+					{#each uploadedFiles as file}
+						<div class="flex items-center space-x-2">
+							<FileAttachment
+								fileName={file.fileName}
+								fileSize={file.fileSize}
+								fileType={file.fileType}
+								status={file.status}
+								progress={file.progress}
+								error={file.error}
+							/>
+							{#if file.status === 'completed'}
+								<button
+									on:click={() => removeUploadedFile(file.id)}
+									class="text-gray-400 hover:text-red-500 transition-colors"
+									title="Remove file"
+									aria-label="Remove file"
+								>
+									<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+										<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+									</svg>
+								</button>
+							{/if}
+						</div>
+					{/each}
+				</div>
+			{/if}
+
 			<form on:submit={handleFormSubmit} class="flex space-x-4">
+				<!-- File Upload Toggle Button -->
+				<button
+					type="button"
+					on:click={toggleFileUpload}
+					disabled={isLoading || uploadingFile}
+					class="flex-shrink-0 px-3 py-4 text-gray-500 hover:text-blue-600 dark:hover:text-blue-400 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+					title={showFileUpload ? 'Hide file upload' : 'Upload file'}
+				>
+					{#if showFileUpload}
+						<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+						</svg>
+					{:else}
+						<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"></path>
+						</svg>
+					{/if}
+				</button>
+
 				<div class="flex-1">
 					<textarea
 						bind:this={inputRef}
 						bind:value={input}
 						on:keydown={handleKeyDown}
 						placeholder="Type your message here..."
-						disabled={isLoading}
+						disabled={isLoading || uploadingFile}
 						class="w-full px-6 py-4 border border-gray-200 dark:border-gray-600 rounded-2xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none dark:bg-gray-700 dark:text-white bg-white/50 dark:bg-gray-800/50 backdrop-blur-sm shadow-lg hover:shadow-xl transition-all duration-300 placeholder-gray-400 dark:placeholder-gray-500"
 						rows="1"
 					></textarea>
 				</div>
 				<button
 					type="submit"
-					disabled={isLoading || !input.trim()}
+					disabled={isLoading || !input.trim() || uploadingFile}
 					class="group px-6 py-4 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white rounded-2xl focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-300 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 disabled:transform-none"
 				>
 					{#if isLoading}
@@ -840,6 +1007,9 @@
 					<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
 				</svg>
 				Press Enter to send, Shift+Enter for new line
+				{#if showFileUpload}
+					<span class="ml-2 text-blue-600 dark:text-blue-400">• Upload files to add to knowledge base</span>
+				{/if}
 			</p>
 		</div>
 	</div>
