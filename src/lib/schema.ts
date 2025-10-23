@@ -96,33 +96,44 @@ export const messages = pgTable('messages', {
 
 // Documents table - stores file information and metadata
 export const documents = pgTable('documents', {
-	id: text('id').primaryKey(),
-	userId: text('userId').notNull().references(() => users.id, { onDelete: 'cascade' }),
-	fileName: text('fileName').notNull(),
-	// Store raw text content for .txt uploads when required by existing DB schema
-	content: text('content'),
-	fileSize: integer('fileSize'), // in bytes
-	mimeType: text('mimeType'),
-	createdAt: timestamp('createdAt').defaultNow().notNull(),
-	updatedAt: timestamp('updatedAt').defaultNow().notNull(),
+    id: text('id').primaryKey(),
+    userId: text('userId').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    fileName: text('fileName').notNull(),
+    content: text('content').notNull(),
+    filePath: text('filePath').notNull(),
+    fileSize: integer('fileSize'), // in bytes
+    mimeType: text('mimeType'),
+    metadata: jsonb('metadata'),
+    uploadedAt: timestamp('uploadedAt').defaultNow().notNull(),
+    processedAt: timestamp('processedAt'),
+    status: text('status').notNull().default('uploaded'),
+    createdAt: timestamp('createdAt').defaultNow().notNull(),
+    updatedAt: timestamp('updatedAt').defaultNow().notNull(),
 });
 
 // Chunks table - stores text content broken down from documents
 export const chunks = pgTable('chunks', {
-	id: text('id').primaryKey(),
-	documentId: text('documentId').notNull().references(() => documents.id, { onDelete: 'cascade' }),
-	content: text('content').notNull(),
-	chunkIndex: integer('chunkIndex').notNull(), // order within the document
-	createdAt: timestamp('createdAt').defaultNow().notNull(),
+    id: text('id').primaryKey(),
+    documentId: text('documentId').notNull().references(() => documents.id, { onDelete: 'cascade' }),
+    content: text('content').notNull(),
+    chunkIndex: integer('chunkIndex').notNull(), // order within the document
+    startPosition: integer('startPosition'),
+    endPosition: integer('endPosition'),
+    tokenCount: integer('tokenCount'),
+    metadata: jsonb('metadata'),
+    createdAt: timestamp('createdAt').defaultNow().notNull(),
+    updatedAt: timestamp('updatedAt').defaultNow().notNull(),
 });
 
 // Embeddings table - stores vector embeddings for chunks
 export const embeddings = pgTable('embeddings', {
-	id: text('id').primaryKey(),
-	chunkId: text('chunkId').notNull().references(() => chunks.id, { onDelete: 'cascade' }),
-	vector: vector('vector').notNull(), // pgvector column for embeddings (384 dimensions for all-MiniLM-L6-v2)
-	model: text('model').notNull().default('all-MiniLM-L6-v2'), // which embedding model was used
-	createdAt: timestamp('createdAt').defaultNow().notNull(),
+    id: text('id').primaryKey(),
+    chunkId: text('chunkId').notNull().references(() => chunks.id, { onDelete: 'cascade' }),
+    vector: vector('vector').notNull(), // pgvector column for embeddings (384 dimensions for all-MiniLM-L6-v2)
+    modelName: text('modelName').notNull(),
+    modelVersion: text('modelVersion'),
+    createdAt: timestamp('createdAt').defaultNow().notNull(),
+    updatedAt: timestamp('updatedAt').defaultNow().notNull(),
 });
 
 export type User = typeof users.$inferSelect;

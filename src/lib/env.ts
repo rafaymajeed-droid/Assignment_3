@@ -21,7 +21,8 @@ import {
 	GITHUB_CLIENT_ID,
 	GITHUB_CLIENT_SECRET,
 	GEMINI_API_KEY,
-	GOOGLE_GENERATIVE_AI_API_KEY
+	GOOGLE_GENERATIVE_AI_API_KEY,
+	EMBEDDING_API_URL
 } from '$env/static/private';
 
 // Import GEMINI_API_KEY with fallback
@@ -48,6 +49,7 @@ export const env = {
 	GITHUB_CLIENT_SECRET: GITHUB_CLIENT_SECRET || '',
 	GOOGLE_GENERATIVE_AI_API_KEY: GOOGLE_GENERATIVE_AI_API_KEY_VALUE || '',
 	GEMINI_API_KEY: GOOGLE_GENERATIVE_AI_API_KEY_VALUE || '', // Alias for compatibility
+	EMBEDDING_API_URL: EMBEDDING_API_URL || 'http://localhost:8000'
 };
 
 // Debug environment variables in development

@@ -1,9 +1,9 @@
-import crypto from 'crypto';
+import { randomBytes } from 'crypto';
 import { nanoid } from 'nanoid';
 
 // Generate a secure random token
 export function generateSecureToken(): string {
-	return crypto.randomBytes(32).toString('hex');
+	return randomBytes(32).toString('hex');
 }
 
 // Generate a shorter token for URLs

@@ -1,7 +1,22 @@
 <script lang="ts">
 	import { createEventDispatcher } from 'svelte';
-	import { marked } from 'marked';
-	
+    import { marked } from 'marked';
+    import hljs from 'highlight.js';
+    // Configure marked with syntax highlighting via highlight.js
+    marked.setOptions({
+        highlight(code: string, lang?: string) {
+            try {
+                if (lang && hljs.getLanguage(lang)) {
+                    return hljs.highlight(code, { language: lang }).value;
+                }
+                return hljs.highlightAuto(code).value;
+            } catch {
+                return code;
+            }
+        },
+        breaks: true,
+        gfm: true
+    });
 	export let message: {
 		id: string;
 		role: 'user' | 'assistant';
@@ -35,22 +50,30 @@ export let isParentFirst = false;
 	let showActions = false;
 	let copySuccess = false;
 
-	function isFileTile(content: string): boolean {
-		return typeof content === 'string' && content.startsWith('[[file:') && content.endsWith(']]');
-	}
+    function isFileTile(content: string): boolean {
+        return typeof content === 'string' && content.startsWith('[[file:') && content.includes(']]');
+    }
 
-	function parseFileTile(content: string): { name: string; size: number; type: string; id?: string } | null {
-		try {
-			const inner = content.slice(7, -2);
-			const [name, sizeStr, type, id] = inner.split('|');
-			return { name, size: parseInt(sizeStr || '0', 10) || 0, type: type || 'Text files', id };
-		} catch {
-			return null;
-		}
-	}
+    function parseFileTile(content: string): { name: string; size: number; type: string; id?: string } | null {
+        try {
+            const closeIdx = content.indexOf(']]');
+            const inner = content.slice(7, closeIdx);
+            const [name, sizeStr, type, id] = inner.split('|');
+            return { name, size: parseInt(sizeStr || '0', 10) || 0, type: type || 'Text files', id };
+        } catch {
+            return null;
+        }
+    }
 
-	$: isFileMessage = isFileTile(message.content);
-	$: fileMeta = isFileMessage ? parseFileTile(message.content) : null;
+    function getAfterFileTile(content: string): string {
+        const closeIdx = content.indexOf(']]');
+        if (closeIdx < 0) return '';
+        return content.slice(closeIdx + 2).trimStart();
+    }
+
+    $: isFileMessage = isFileTile(message.content);
+    $: fileMeta = isFileMessage ? parseFileTile(message.content) : null;
+    $: fileRemainder = isFileMessage ? getAfterFileTile(message.content) : '';
 	
 	function handleKeydown(event: KeyboardEvent) {
 		if (event.key === 'Enter' && !event.shiftKey) {
@@ -151,15 +174,27 @@ export let isParentFirst = false;
 					<!-- User Bubble -->
 					<div class="relative">
 						<!-- Message Bubble -->
-						<div 
-							class="bg-gradient-to-br from-orange-500 to-red-500 text-white rounded-2xl px-4 py-3 shadow-lg hover:shadow-xl transition-all duration-300"
+					<div 
+						class="bg-blue-600 text-white rounded-lg px-4 py-3 shadow-sm"
 							on:mouseenter={() => showActions = true}
 							on:mouseleave={() => showActions = false}
 							role="group"
 						>
-							<div class="text-sm leading-relaxed">
-								{message.content}
-							</div>
+                            <div class="text-sm leading-relaxed">
+                                {#if isFileMessage && fileMeta}
+                                <div class="inline-flex">
+                                    <div class="flex items-center space-x-2 bg-white/20 rounded-xl px-3 py-2">
+                                        <span>📄</span>
+                                        <span class="text-sm font-medium" aria-label="Uploaded file name">{fileMeta.name}</span>
+                                    </div>
+                                </div>
+                                {#if fileRemainder}
+                                <div class="mt-2 whitespace-pre-wrap">{fileRemainder}</div>
+                                {/if}
+                                {:else}
+                                {message.content}
+                                {/if}
+                            </div>
 						</div>
 						
 						<!-- Timestamp and Actions Below Bubble -->
@@ -266,8 +301,8 @@ export let isParentFirst = false;
 					<!-- AI Bubble -->
 					<div class="relative">
 						<!-- Message Bubble -->
-						<div 
-							class="bg-gray-800/90 backdrop-blur-sm text-gray-100 rounded-2xl px-4 py-3 shadow-lg hover:shadow-xl transition-all duration-300"
+					<div 
+						class="bg-gray-800 text-gray-100 rounded-lg px-4 py-3 shadow-sm"
 							on:mouseenter={() => showActions = true}
 							on:mouseleave={() => showActions = false}
 							role="group"
@@ -278,12 +313,12 @@ export let isParentFirst = false;
                                 <div class="inline-flex">
                                     <div class="flex items-center space-x-2 bg-gray-700/40 rounded-xl px-3 py-2">
                                         <span>📄</span>
-                                        <span class="text-xs px-2 py-0.5 rounded bg-gray-600 text-white">Document</span>
-                                        <a class="text-sm font-medium underline hover:no-underline" href={`/api/documents/${fileMeta.id || message.versionGroupId || ''}?download=0`} target="_blank" rel="noopener noreferrer">{fileMeta.name}</a>
-                                        <a class="text-xs text-blue-400 underline hover:no-underline" href={`/api/documents/${fileMeta.id || message.versionGroupId || ''}?download=1`} target="_blank" rel="noopener noreferrer">download</a>
-                                        <span class="text-xs text-gray-400">{Math.round(fileMeta.size/1024)} KB</span>
+                                        <span class="text-sm font-medium" aria-label="Uploaded file name">{fileMeta.name}</span>
                                     </div>
                                 </div>
+                                {#if fileRemainder}
+                                <div class="mt-2 prose prose-invert max-w-none whitespace-pre-wrap">{@html marked(fileRemainder)}</div>
+                                {/if}
                                 {:else}
                                 {@html marked(message.content)}
                                 {/if}

@@ -24,8 +24,7 @@
 		"start": "node build",
 		"lint": "eslint .",
 		"lint:fix": "eslint . --fix",
-		"type-check": "svelte-check --tsconfig ./tsconfig.json",
-		"test:gmail-smtp": "node test-gmail-smtp.js"
+		"type-check": "svelte-check --tsconfig ./tsconfig.json"
 	},
 	"devDependencies": {
 		"@sveltejs/adapter-auto": "^6.0.0",
@@ -54,17 +53,15 @@
 		"ai": "^5.0.60",
 		"bcryptjs": "^3.0.2",
 		"crypto": "^1.0.1",
-		"crypto-browserify": "^3.12.1",
 		"dotenv": "^17.2.3",
 		"drizzle-orm": "^0.44.5",
+		"highlight.js": "^11.11.1",
 		"mammoth": "^1.11.0",
 		"marked": "^16.4.0",
 		"nanoid": "^5.1.6",
 		"node-fetch": "^3.3.2",
 		"nodemailer": "^6.10.1",
 		"pdf-parse": "^2.2.16",
-		"pg": "^8.11.3",
-		"postgres": "^3.4.7",
-		"pptx2json": "^0.0.10"
+		"pg": "^8.11.3"
 	}
 }

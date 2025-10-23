@@ -2,7 +2,7 @@
 	export let fileName: string;
 	export let fileSize: number;
 	export let fileType: string;
-	export let status: 'uploading' | 'processing' | 'completed' | 'error' = 'completed';
+export let status: 'uploading' | 'processing' | 'completed' | 'error' | 'ready' = 'completed';
 	export let progress = 0;
 	export let error: string | undefined = undefined;
 
@@ -23,12 +23,14 @@
 	}
 
 	function getStatusColor(status: string): string {
-		switch (status) {
+    switch (status) {
 			case 'uploading':
 			case 'processing':
 				return 'text-blue-600 dark:text-blue-400';
 			case 'completed':
 				return 'text-green-600 dark:text-green-400';
+        case 'ready':
+            return 'text-green-600 dark:text-green-400';
 			case 'error':
 				return 'text-red-600 dark:text-red-400';
 			default:
@@ -37,13 +39,15 @@
 	}
 
 	function getStatusText(status: string): string {
-		switch (status) {
+    switch (status) {
 			case 'uploading':
 				return 'Uploading...';
 			case 'processing':
 				return 'Processing...';
 			case 'completed':
 				return 'Ready';
+        case 'ready':
+            return 'Ready';
 			case 'error':
 				return 'Error';
 			default:

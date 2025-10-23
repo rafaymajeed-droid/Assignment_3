@@ -1,6 +1,6 @@
-# Authentication Application
+# AI-Powered Authentication Application
 
-A full-stack authentication application built with SvelteKit, PostgreSQL, and Drizzle ORM. Features secure user registration, login, email verification, password reset, profile management, admin dashboard with role-based access control, and an AI chat interface powered by Google Gemini.
+A full-stack authentication application built with SvelteKit, PostgreSQL, and Drizzle ORM. Features secure user registration, login, email verification, password reset, profile management, admin dashboard with role-based access control, AI chat interface powered by Google Gemini, and RAG (Retrieval Augmented Generation) system for document-based AI responses.
 
 ## 🚀 Features
 
@@ -15,6 +15,9 @@ A full-stack authentication application built with SvelteKit, PostgreSQL, and Dr
 ### AI Chat Interface
 - **Protected Chat Page** with authentication required
 - **Gemini AI Integration** using Vercel AI SDK
+- **RAG System** - Upload documents and ask AI questions about them
+- **File Upload Support** - Upload .txt files for AI to read and analyze
+- **Vector Similarity Search** - Find relevant content using pgvector
 - **Message Editing & Resending** - Edit previous messages and get new AI responses
 - **Conversation Management** - Save and load chat conversations
 - **Responsive UI** built with TailwindCSS
@@ -38,9 +41,10 @@ A full-stack authentication application built with SvelteKit, PostgreSQL, and Dr
 ### Technical Stack
 - **Frontend**: SvelteKit 5, TailwindCSS
 - **Backend**: SvelteKit API routes
-- **Database**: PostgreSQL with Drizzle ORM
+- **Database**: PostgreSQL with pgvector extension and Drizzle ORM
 - **Email**: Nodemailer for transactional emails
 - **AI**: Vercel AI SDK with Google Gemini 2.0 Flash
+- **RAG**: Vector embeddings with similarity search
 - **Security**: bcryptjs, crypto, nanoid
 
 ## 📦 Installation & Setup
@@ -81,6 +85,40 @@ npm run setup
 npm run dev
 ```
 
+### Fresh-Clone Validation (pnpm)
+
+Use this when validating a clean checkout with Docker-backed services and pnpm tooling.
+
+```bash
+# 1) Clone
+git clone <repository-url>
+cd auth-app
+
+# 2) Environment
+cp env.example .env
+# Edit .env and set at minimum:
+# - POSTGRES_* (only if you are not using the docker defaults)
+# - GOOGLE_GENERATIVE_AI_API_KEY (Gemini)
+# - EMBEDDING_API_URL (http://localhost:8000 if running embed-api locally)
+
+# 3) Start backing services (pgvector DB + embedding API)
+docker compose up -d
+# - Postgres image: pgvector/pgvector:pg15
+# - Embedding API: http://localhost:8000/health
+
+# 4) Install deps and migrate DB
+pnpm install
+pnpm db:migrate
+# (optional) seed or bootstrap admin
+pnpm db:seed || npm run setup
+
+# 5) Run dev and verify
+pnpm dev
+# App: http://localhost:5173
+# Health: http://localhost:5173/healthz
+# Embeddings service health: http://localhost:8000/health
+```
+
 The application will be available at `http://localhost:5173`
 
 ### Database Setup
@@ -92,10 +130,10 @@ npm run db:start
 
 # The database will be available at:
 # Host: localhost
-# Port: 5432
+# Port: 5433
 # Database: auth_app
 # User: postgres
-# Password: password
+# Password: 12345678
 ```
 
 #### Option B: Manual PostgreSQL Setup
@@ -115,7 +153,7 @@ Edit `.env` with your database credentials:
 ```env
 # Database Configuration (REQUIRED)
 POSTGRES_HOST=localhost
-POSTGRES_PORT=5432
+POSTGRES_PORT=5433
 POSTGRES_DB=auth_app
 POSTGRES_USER=postgres
 POSTGRES_PASSWORD=your_password_here
@@ -168,7 +206,7 @@ npm run setup
 ```
 
 This will create an admin user with:
-- **Email**: `admin@example.com`
+- **Email**: `admin@auth-app.com`
 - **Password**: `admin123`
 
 ## 🔧 Configuration
@@ -180,7 +218,7 @@ Create a `.env` file with the following variables:
 ```env
 # Database Configuration (REQUIRED)
 POSTGRES_HOST=localhost
-POSTGRES_PORT=5432
+POSTGRES_PORT=5433
 POSTGRES_DB=auth_app
 POSTGRES_USER=postgres
 POSTGRES_PASSWORD=your_password
@@ -287,8 +325,11 @@ The application uses the following database tables:
 - **passwordResetTokens** - Password reset workflow
 - **conversations** - AI chat conversations
 - **messages** - AI chat messages
+- **documents** - Uploaded document files
+- **chunks** - Document text chunks for processing
+- **embeddings** - Vector embeddings for similarity search
 
-See `database-schema.sql` for complete schema definition.
+See `src/lib/schema.ts` for complete schema definition.
 
 ## 🎯 Usage
 
@@ -300,18 +341,20 @@ See `database-schema.sql` for complete schema definition.
 5. Click verification link to activate account
 
 ### Admin Access
-1. Login with admin credentials: `admin@example.com` / `admin123`
+1. Login with admin credentials: `admin@auth-app.com` / `admin123`
 2. Navigate to `/admin` for user management
 3. Use admin controls to manage users
 
 ### AI Chat Interface
 1. Login to your account
 2. Navigate to `/chat` from the dashboard
-3. Start chatting with the AI assistant
-4. **Edit Messages**: Hover over your messages to see edit button
-5. **Resend Messages**: Edit and save to get new AI responses
-6. **Conversation Management**: Conversations are automatically saved
-7. Use Enter to send, Shift+Enter for new lines
+3. **Upload Documents**: Click the file upload button to upload .txt files
+4. **Ask Questions**: Ask AI questions about your uploaded documents
+5. **RAG Responses**: AI will search through your documents to provide relevant answers
+6. **Edit Messages**: Hover over your messages to see edit button
+7. **Resend Messages**: Edit and save to get new AI responses
+8. **Conversation Management**: Conversations are automatically saved
+9. Use Enter to send, Shift+Enter for new lines
 
 ### API Endpoints
 
@@ -335,6 +378,13 @@ See `database-schema.sql` for complete schema definition.
 - `GET /api/conversations/[id]/messages` - Get conversation messages
 - `PUT /api/conversations/[id]/messages/[messageId]` - Update message
 - `DELETE /api/conversations/[id]/messages/[messageId]` - Delete message
+
+#### Document Management (Protected)
+- `POST /api/documents/upload` - Upload document files
+- `GET /api/documents` - Get user's documents
+- `GET /api/documents/[id]` - Get specific document
+- `DELETE /api/documents/[id]` - Delete document
+- `GET /api/documents/search` - Search documents
 
 ## 🔒 Security Features
 
@@ -458,10 +508,12 @@ auth-app/
 ## 🤝 Contributing
 
 1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'feat: add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
+2. Create a feature branch only (no direct commits to `main`):
+   - `git checkout -b feature/<short-name>` (lowercase, digits and dashes)
+3. Commit using Conventional Commits (`feat:`, `fix:`, `docs:` ...)
+4. Push to your branch: `git push origin feature/<short-name>`
+5. Open a Pull Request to `main` and request peer review
+6. CI must be green (lint, type-check, build) before merge
 
 ### Commit Convention
 

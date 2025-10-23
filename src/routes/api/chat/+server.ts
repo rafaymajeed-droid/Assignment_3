@@ -4,7 +4,8 @@ import { generateText, streamText } from 'ai';
 import { requireAuth } from '$lib/auth-middleware';
 import { env } from '$lib/env';
 import { db } from '$lib/db';
-import { conversations, messages } from '$lib/schema';
+import { conversations, messages, chunks, documents } from '$lib/schema';
+import { documentProcessor } from '$lib/documentProcessor';
 import { eq, and, desc, sql } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
 import type { RequestHandler } from './$types';
@@ -22,7 +23,7 @@ export const POST: RequestHandler = async (event) => {
 			}, { status: 503 });
 		}
 
-		const { messages: messageHistory, conversationId, newMessage, isResend, documentId } = await event.request.json();
+        const { messages: messageHistory, conversationId, newMessage, isResend, documentId } = await event.request.json();
 
 		if (!messageHistory || !Array.isArray(messageHistory)) {
 			return json({ 
@@ -32,13 +33,6 @@ export const POST: RequestHandler = async (event) => {
 
 		const url = new URL(event.request.url);
 		const useStream = url.searchParams.get('stream') === '1';
-
-		console.log(`🤖 Chat request from user ${user.email}:`, { 
-			messageCount: messageHistory.length,
-			conversationId: conversationId || 'new',
-			lastMessage: messageHistory[messageHistory.length - 1]?.content?.substring(0, 100) + '...',
-			useStream
-		});
 
 		// Set the API key as a global environment variable for the Google AI SDK
 		process.env.GOOGLE_GENERATIVE_AI_API_KEY = env.GOOGLE_GENERATIVE_AI_API_KEY;
@@ -61,8 +55,6 @@ export const POST: RequestHandler = async (event) => {
 				createdAt: new Date(),
 				updatedAt: new Date()
 			});
-			
-			console.log(`✅ Created new conversation: ${currentConversationId}`);
 		}
 
 		// Get the last active message to set as parent
@@ -96,17 +88,50 @@ export const POST: RequestHandler = async (event) => {
 			}).returning({ id: messages.id });
 		}
 
-		if (useStream) {
+        // If a documentId was provided, retrieve top similar chunks and prepend as context
+        let contextSystemMessage: string | null = null;
+        if (documentId && newMessage) {
+            try {
+                const results = await documentProcessor.searchSimilarDocuments(newMessage, user.id, 5);
+                const topForDocument = results.filter(r => r.documentId === documentId);
+                let contextLines = topForDocument.map((r) => r.chunkContent);
+
+                // Limit to top 3 for concise internal context
+                contextLines = contextLines.slice(0, 3);
+
+                // Fallback when no relevant chunks are found (e.g., user says "read this file")
+                if (contextLines.length === 0) {
+                    const fallback = await db.select({
+                        chunkContent: chunks.content,
+                        chunkIndex: chunks.chunkIndex
+                    })
+                    .from(chunks)
+                    .where(eq(chunks.documentId, documentId))
+                    .orderBy(chunks.chunkIndex)
+                    .limit(3);
+
+                    contextLines = fallback.map((r) => r.chunkContent);
+                }
+
+                if (contextLines.length > 0) {
+                    contextSystemMessage = `Use ONLY the following retrieved context from the user's document (id ${documentId}) when answering. If the answer is not in this context, say you don't have enough information. Do not include a Sources section or cite chunks in your answer.\n\n${contextLines.join('\n\n')}`;
+                }
+            } catch (e) {
+                console.warn('RAG similarity search failed; proceeding without document context');
+            }
+        }
+
+        if (useStream) {
 			// Stream the AI response as NDJSON chunks and save at the end
 			const stream = new ReadableStream({
 				async start(controller) {
 					try {
-			const result = await streamText({
+            const result = await streamText({
 							model,
 				messages: [
-					...(documentId ? [{ role: 'system', content: `Only use the user's uploaded document with id ${documentId} as the primary source. If the user asks about the file, operate strictly on its contents.` }] : []),
-					...messageHistory
-				],
+                    ...(contextSystemMessage ? [{ role: 'system', content: contextSystemMessage }] : []),
+						...messageHistory
+					],
 							system: `You are a helpful AI assistant integrated into a user authentication system.
 						Be friendly, helpful, and professional. Keep responses concise but informative.
 						If asked about the system, you can mention it's a secure authentication platform with OAuth support.
@@ -167,11 +192,11 @@ export const POST: RequestHandler = async (event) => {
 			});
 		}
 
-		// Fallback: non-streaming JSON response (current behavior)
-		const result = await generateText({
+        // Fallback: non-streaming JSON response (current behavior)
+        const result = await generateText({
 			model,
 			messages: [
-				...(documentId ? [{ role: 'system', content: `Only use the user's uploaded document with id ${documentId} as the primary source. If the user asks about the file, operate strictly on its contents.` }] : []),
+                ...(contextSystemMessage ? [{ role: 'system', content: contextSystemMessage }] : []),
 				...messageHistory
 			],
 			system: `You are a helpful AI assistant integrated into a user authentication system. 
@@ -186,8 +211,6 @@ export const POST: RequestHandler = async (event) => {
 		- Ensure tables are properly formatted and readable
 		- When users ask for tables, create well-structured markdown tables with clear headers`,
 		});
-
-		console.log('✅ AI response generated successfully');
 
 		// Save the AI's response (non-stream mode)
 		await db.insert(messages).values({
@@ -207,8 +230,6 @@ export const POST: RequestHandler = async (event) => {
 		await db.update(conversations)
 			.set({ updatedAt: new Date() })
 			.where(eq(conversations.id, currentConversationId));
-
-		console.log(`✅ Messages saved to conversation: ${currentConversationId}`);
 
 		return json({ 
 			response: result.text,

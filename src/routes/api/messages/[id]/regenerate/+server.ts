@@ -1,5 +1,6 @@
 import { json } from '@sveltejs/kit';
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { google } from '@ai-sdk/google';
+import { generateText } from 'ai';
 import { db } from '$lib/db';
 import { conversations, messages } from '$lib/schema';
 import { eq, and, desc, asc, sql } from 'drizzle-orm';
@@ -78,7 +79,7 @@ export const POST: RequestHandler = async (event) => {
 			.where(eq(conversations.id, userMessage.conversationId));
 
 		// Get active conversation context for AI
-		const conversationContext = await db
+		const activeMessages = await db
 			.select()
 			.from(messages)
 			.where(
@@ -89,19 +90,33 @@ export const POST: RequestHandler = async (event) => {
 			)
 			.orderBy(asc(messages.createdAt));
 
-        // Configure Gemini SDK and build chat history like the reference implementation
-        const genAI = new GoogleGenerativeAI(env.GOOGLE_GENERATIVE_AI_API_KEY);
-        const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash-exp' });
+		// Build history up to (but excluding) the target user message to ensure correct context
+		const targetIndex = activeMessages.findIndex((m: any) => m.id === userMessage.id);
+		const priorHistory = (targetIndex > 0 ? activeMessages.slice(0, targetIndex) : [])
+			.map((m: any) => ({ role: m.role as 'user' | 'assistant', content: m.content }));
 
-        const history = conversationContext.slice(0, -1).map((msg: any) => ({
-            role: msg.role === 'assistant' ? 'model' : 'user',
-            parts: [{ text: msg.content }]
-        }));
+		// Use the same AI SDK and model as the main chat endpoint for consistency
+		process.env.GOOGLE_GENERATIVE_AI_API_KEY = env.GOOGLE_GENERATIVE_AI_API_KEY;
+		const model = google('gemini-2.0-flash-exp');
 
-        const chat = model.startChat({ history });
-        const chatResult = await chat.sendMessage(userMessage.content);
-        const resultText = chatResult.response.text();
-        console.log('✅ AI response generated successfully');
+		let resultText = '';
+		try {
+			const result = await generateText({
+				model,
+				messages: [
+					...priorHistory,
+					{ role: 'user', content: userMessage.content }
+				],
+				system: `You are a helpful AI assistant integrated into a user authentication system.
+			Be friendly, helpful, and professional. Keep responses concise but informative.`
+			});
+			resultText = result.text;
+			console.log('✅ AI response generated successfully');
+		} catch (aiErr) {
+			console.warn('Primary AI generation failed, trying fallback:', aiErr);
+			// Fallback: simple echo to avoid total failure
+			resultText = 'Sorry, I could not regenerate a response right now. Please try again.';
+		}
 
 		// Save new assistant response as a branch/version
 		let regeneratedAssistantReply = null;

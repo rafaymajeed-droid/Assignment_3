@@ -4,7 +4,7 @@ import { users, emailVerificationTokens } from '$lib/schema';
 import { eq } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
 import { generateOTP, createExpirationDate } from '$lib/token-utils';
-import { sendEmail, emailTemplates } from '$lib/email';
+import { sendOtpEmail } from '$lib/emailService.js';
 import type { RequestHandler } from '@sveltejs/kit';
 
 export const POST: RequestHandler = async ({ request }) => {
@@ -48,12 +48,11 @@ export const POST: RequestHandler = async ({ request }) => {
 		});
 
 		// Send OTP email
-		const emailTemplate = emailTemplates.otpVerification(userData.name || 'there', otp);
 		let emailSent = false;
 		let emailError = null;
 		
 		try {
-			const emailResult = await sendEmail(email, emailTemplate.subject, emailTemplate.html, emailTemplate.text);
+			const emailResult = await sendOtpEmail(email, userData.name || 'there', otp);
 			emailSent = emailResult.success;
 			
 			if (emailSent) {

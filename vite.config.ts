@@ -26,7 +26,8 @@ export default defineConfig(({ mode }) => {
 			'process.env.GOOGLE_GENERATIVE_AI_API_KEY': JSON.stringify(env.GOOGLE_GENERATIVE_AI_API_KEY),
 		},
 		ssr: {
-			external: ['pg', 'pg-native']
+			external: ['pg', 'pg-native'],
+			noExternal: ['crypto']
 		},
 		optimizeDeps: {
 			exclude: ['pg', 'pg-native']

@@ -4,7 +4,8 @@
 	import { marked } from 'marked';
 	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
 	import ChatBubble from '$lib/components/ChatBubble.svelte';
-	import FileUpload from '$lib/components/FileUpload.svelte';
+    import FileUpload from '$lib/components/FileUpload.svelte';
+    import BranchTree from '$lib/components/BranchTree.svelte';
 	import FileAttachment from '$lib/components/FileAttachment.svelte';
 	import { clientFileProcessor } from '$lib/clientFileProcessor';
 	
@@ -62,6 +63,37 @@
 	let selectedConversation: Conversation | null = null;
 	let refreshingConversations = false;
 	let activeDocumentId: string | null = null;
+	let conversationQuery = '';
+
+	// Sidebar title helpers: show a file icon if the first message contained a file tag
+	function hasFileTag(title: string): boolean {
+		return typeof title === 'string' && title.includes('[[file:');
+	}
+
+	function extractFileNameFromTitle(title: string): string | null {
+		if (!hasFileTag(title)) return null;
+		const start = title.indexOf('[[file:');
+		if (start === -1) return null;
+		const after = title.slice(start + 7);
+		const endIdx = after.indexOf('|');
+		const raw = endIdx >= 0 ? after.slice(0, endIdx) : after.replace(/\]\].*$/, '');
+		const name = raw.trim();
+		return name.length > 0 ? name : null;
+	}
+
+	function cleanTitle(title: string): string {
+		if (!title) return 'New Chat';
+		let cleaned = title;
+		const start = cleaned.indexOf('[[file:');
+		if (start !== -1) {
+			const end = cleaned.indexOf(']]', start);
+			cleaned = end !== -1 ? (cleaned.slice(0, start) + cleaned.slice(end + 2)) : cleaned.slice(0, start);
+		}
+		cleaned = cleaned.trim();
+		if (cleaned.length > 0) return cleaned;
+		const name = extractFileNameFromTitle(title);
+		return name ?? 'New Chat';
+	}
 	
 	// File upload state
 	let showFileUpload = false;
@@ -71,10 +103,11 @@
 		fileName: string;
 		fileSize: number;
 		fileType: string;
-		status: 'uploading' | 'processing' | 'completed' | 'error';
+		status: 'ready' | 'processing' | 'uploaded' | 'error';
 		progress: number;
 		error?: string;
 		documentId?: string;
+		file?: File;
 	}> = [];
 	
 	// Edit message state
@@ -84,6 +117,7 @@
 	
 	// Forking state
 	let regeneratingMessageId: string | null = null;
+    let showBranchTree = false;
 	
 	// Auto-scroll to bottom when new messages arrive
 	$: if (messages.length > 0) {
@@ -139,71 +173,155 @@
 	// Handle form submission
 	async function handleFormSubmit(event: Event) {
 		event.preventDefault();
-		if (!input.trim() || isLoading) return;
+		const hasPendingFile = uploadedFiles.some(f => f.status === 'uploaded' && f.documentId);
+		if ((input.trim().length === 0 && !hasPendingFile) || isLoading) return;
+		// Prevent sending while a file is still being processed to ensure document context attaches
+		if (uploadingFile) {
+			error = 'Please wait until the file upload finishes, then send your question.';
+			return;
+		}
 		
 		const userMessage = input.trim();
 		input = '';
 		isLoading = true;
 		error = '';
 		
-		// Add user message
+		// If a processed file is pending, merge file tile and text into a single message
+		let mergedContent = userMessage;
+		let mergedDocumentId: string | null = null;
+		const pending = [...uploadedFiles].reverse().find(f => f.status === 'uploaded' && f.documentId);
+		if (pending) {
+			const fileTile = `[[file:${pending.fileName}|${pending.fileSize}|${pending.fileType}|${pending.documentId}]]`;
+			mergedDocumentId = pending.documentId || null;
+			mergedContent = userMessage ? `${fileTile} ${userMessage}` : fileTile;
+			// remove the chip from the input list now that it will be sent
+			uploadedFiles = uploadedFiles.filter(f => f.documentId !== mergedDocumentId);
+		}
+		// Add user message (merged if applicable)
 		const userMsg: Message = {
 			id: Date.now().toString(),
 			role: 'user',
-			content: userMessage
+			content: mergedContent
 		};
 		messages = [...messages, userMsg];
 		
 		try {
-			const response = await fetch('/api/chat', {
+			// Resolve documentId from state or from the latest file tile in messages
+			function extractDocumentIdFromMessages(): string | null {
+				for (let i = messages.length - 1; i >= 0; i--) {
+					const m = messages[i];
+					if (m.role === 'user' && typeof m.content === 'string' && m.content.startsWith('[[file:') && m.content.endsWith(']]')) {
+						try {
+							const inner = m.content.slice(7, -2);
+							const parts = inner.split('|');
+							const id = parts[3];
+							if (id && id.length > 0) return id;
+						} catch {}
+					}
+				}
+				return null;
+			}
+			const effectiveDocumentId = mergedDocumentId || activeDocumentId || extractDocumentIdFromMessages();
+			const payload = {
+				messages: messages.map(msg => ({ role: msg.role, content: msg.content })),
+				conversationId: currentConversationId,
+				newMessage: mergedContent,
+				documentId: effectiveDocumentId
+			};
+
+			// Try streaming first
+			const streamResp = await fetch('/api/chat?stream=1', {
 				method: 'POST',
-				headers: {
-					'Content-Type': 'application/json',
-				},
-				body: JSON.stringify({
-					messages: messages.map(msg => ({
-						role: msg.role,
-						content: msg.content
-					})),
-					conversationId: currentConversationId,
-					newMessage: userMessage,
-					documentId: activeDocumentId
-				})
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(payload)
 			});
-			
-			if (!response.ok) {
-				const errorData = await response.json();
-				throw new Error(errorData.error || 'Failed to get AI response');
+
+			if (streamResp.ok && streamResp.headers.get('content-type')?.includes('text/plain')) {
+				const assistantMsg: Message = { id: `stream-${Date.now()}`, role: 'assistant', content: '', isStreaming: true };
+				messages = [...messages, assistantMsg];
+				const reader = streamResp.body?.getReader();
+				const decoder = new TextDecoder();
+				if (reader) {
+					let buffer = '';
+					while (true) {
+						const { done, value } = await reader.read();
+						if (done) break;
+						buffer += decoder.decode(value, { stream: true });
+						let idx;
+						while ((idx = buffer.indexOf('\n')) >= 0) {
+							const line = buffer.slice(0, idx).trim();
+							buffer = buffer.slice(idx + 1);
+							if (!line) continue;
+							try {
+								const evt = JSON.parse(line);
+								if (evt.type === 'chunk') {
+									assistantMsg.content += evt.content;
+									messages = [...messages.slice(0, -1), assistantMsg];
+								} else if (evt.type === 'complete') {
+									assistantMsg.isStreaming = false;
+									messages = [...messages.slice(0, -1), assistantMsg];
+									// Ensure we persist the conversation id returned by the server
+									if (!currentConversationId && evt.conversationId) {
+										currentConversationId = evt.conversationId;
+										if (!selectedConversation) {
+											const title = userMessage.substring(0, 50);
+											selectedConversation = {
+												id: currentConversationId as string,
+												title,
+												createdAt: new Date(),
+												updatedAt: new Date()
+											};
+										}
+									}
+								}
+							} catch {}
+						}
+					}
+				}
+				await loadConversations();
+				if (currentConversationId) {
+					await loadConversation({
+						id: currentConversationId as string,
+						title: (selectedConversation && selectedConversation.title) ? selectedConversation.title : 'Chat',
+						createdAt: selectedConversation?.createdAt || new Date(),
+						updatedAt: new Date()
+					});
+				}
+			} else {
+				// Fallback to existing JSON flow
+				const response = await fetch('/api/chat', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify(payload)
+				});
+				if (!response.ok) {
+					const errorData = await response.json();
+					throw new Error(errorData.error || 'Failed to get AI response');
+				}
+				const responseData = await response.json();
+				if (responseData.success) {
+					if (responseData.conversationId && !currentConversationId) {
+						currentConversationId = responseData.conversationId;
+						selectedConversation = {
+							id: currentConversationId as string,
+							title: userMessage.substring(0, 50),
+							createdAt: new Date(),
+							updatedAt: new Date()
+						};
+					}
+					await loadConversations();
+					if (currentConversationId) {
+						await loadConversation({
+							id: currentConversationId as string,
+							title: (selectedConversation && selectedConversation.title) ? selectedConversation.title : 'Chat',
+							createdAt: selectedConversation?.createdAt || new Date(),
+							updatedAt: new Date()
+						});
+					}
+				} else {
+					throw new Error(responseData.error || 'Invalid response format');
+				}
 			}
-			
-            // Handle JSON response
-            const responseData = await response.json();
-            
-            if (responseData.success) {
-                // Ensure we have a conversation id and selectedConversation
-                if (responseData.conversationId && !currentConversationId) {
-                    currentConversationId = responseData.conversationId;
-                    selectedConversation = {
-                        id: currentConversationId as string,
-                        title: userMessage.substring(0, 50),
-                        createdAt: new Date(),
-                        updatedAt: new Date()
-                    };
-                }
-                // Refresh conversations and reload current conversation to get REAL DB IDs
-                await loadConversations();
-                if (currentConversationId) {
-                    await loadConversation({
-                        id: currentConversationId as string,
-                        title: (selectedConversation && selectedConversation.title) ? selectedConversation.title : 'Chat',
-                        createdAt: selectedConversation?.createdAt || new Date(),
-                        updatedAt: new Date()
-                    });
-                }
-            } else {
-				throw new Error(responseData.error || 'Invalid response format');
-			}
-			
 		} catch (err) {
 			console.error('Chat error:', err);
 			error = err instanceof Error ? err.message : 'An error occurred';
@@ -225,7 +343,20 @@
 			if (response.ok) {
 				const data = await response.json();
 				console.log('📋 Conversations received:', data.conversations);
-				conversations = data.conversations || [];
+				// De-duplicate conversations by id to avoid double entries in the sidebar
+				const rawConversations = (data.conversations || []) as any[];
+				const map = new Map<string, any>();
+				for (const c of rawConversations) {
+					const existing = map.get(c.id);
+					if (!existing) {
+						map.set(c.id, c);
+					} else {
+						const prev = new Date(existing.updatedAt).getTime();
+						const cur = new Date(c.updatedAt).getTime();
+						if (cur > prev) map.set(c.id, c);
+					}
+				}
+				conversations = Array.from(map.values());
 				console.log('✅ Conversations updated:', conversations.length, 'conversations');
 			} else {
 				console.error('❌ Failed to fetch conversations:', response.status);
@@ -531,83 +662,32 @@
 		console.log('Message copied:', event.detail.messageId);
 	}
 
-	// File upload handlers
+	// File upload handlers: auto-process on selection, but do not send to chat until user clicks Send
 	async function handleFileParsed(event: CustomEvent) {
 		const { file, parsedFile, fileName, fileSize, fileType } = event.detail;
-		
 		const fileId = Date.now().toString();
-		
-		// Add file to uploaded files list
+		// Show chip as processing
 		uploadedFiles = [...uploadedFiles, {
 			id: fileId,
 			fileName,
 			fileSize,
 			fileType,
 			status: 'processing',
-			progress: 0
+			progress: 0,
+			file
 		}];
-
 		try {
 			uploadingFile = true;
-			
-			// Process the file through the client file processor
 			const result = await clientFileProcessor.processFile(file, data.session.user.id);
-			
-			if (!result.success) {
-				throw new Error(result.error || 'Processing failed');
-			}
-			
-			// Update file status
-			uploadedFiles = uploadedFiles.map(f => 
-				f.id === fileId 
-					? { ...f, status: 'completed', progress: 100, documentId: result.documentId }
-					: f
-			);
-
-			// Set this uploaded document as the active context for the chat
+			if (!result.success) throw new Error(result.error || 'Processing failed');
+			// Mark chip as uploaded (ready with tick) and keep it until user sends message
+			uploadedFiles = uploadedFiles.map(f => f.id === fileId ? { ...f, status: 'uploaded', progress: 100, documentId: result.documentId } : f);
 			activeDocumentId = result.documentId ?? null;
-
-			// UX: hide the upload area after a successful upload
-			showFileUpload = false;
-
-			// Add a compact file tile message into the chat on the USER side (ChatGPT-style)
-			const fileTileMessage: Message = {
-				id: `file-${fileId}`,
-				role: 'user',
-				// Use documentId in versionGroupId to preserve it for rendering links
-				versionGroupId: result.documentId,
-				content: `[[file:${fileName}|${fileSize}|${fileType}|${result.documentId}]]`,
-				createdAt: new Date()
-			};
-			messages = [...messages, fileTileMessage];
-
-			// Persist the file tile as a message linked to the conversation so it reappears on reload
-			if (currentConversationId) {
-				try {
-					await fetch(`/api/conversations/${currentConversationId}/messages`, {
-						method: 'POST',
-						headers: { 'Content-Type': 'application/json' },
-						body: JSON.stringify({ role: 'user', content: fileTileMessage.content })
-					});
-				} catch (e) {
-					console.warn('Failed to persist file tile message', e);
-				}
-			}
-
-			// Remove the bottom-left uploaded-files tile once it has been promoted to chat
-			uploadedFiles = uploadedFiles.filter(f => f.id !== fileId);
-			
 		} catch (err) {
-			console.error('File processing error:', err);
-			
-			// Update file status to error
-			uploadedFiles = uploadedFiles.map(f => 
-				f.id === fileId 
-					? { ...f, status: 'error', error: err instanceof Error ? err.message : 'Processing failed' }
-					: f
-			);
+			uploadedFiles = uploadedFiles.map(f => f.id === fileId ? { ...f, status: 'error', error: err instanceof Error ? err.message : 'Processing failed' } : f);
 		} finally {
 			uploadingFile = false;
+			showFileUpload = false;
 		}
 	}
 
@@ -615,9 +695,9 @@
 		showFileUpload = !showFileUpload;
 	}
 
-	function removeUploadedFile(fileId: string) {
-		uploadedFiles = uploadedFiles.filter(f => f.id !== fileId);
-	}
+function removeUploadedFile(fileId: string) {
+    uploadedFiles = uploadedFiles.filter(f => f.id !== fileId);
+}
 	
 	// Initialize with empty messages - user starts the conversation
 	onMount(() => {
@@ -628,26 +708,29 @@
 </script>
 
 <svelte:head>
-	<title>AI Chat - Powered by Gemini AI</title>
+    <title>AI Chat - Powered by Gemini AI</title>
 </svelte:head>
 
-<div class="flex h-screen bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900 text-gray-900 dark:text-gray-100">
+<!-- Accessible skip link should be in the document body, not head -->
+<a class="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:bg-white focus:text-black focus:p-2 focus:rounded" href="#main-chat">Skip to main content</a>
+
+<div class="flex h-screen bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100">
 	<!-- Sidebar -->
-	<div class="flex flex-col w-80 bg-white/80 dark:bg-gray-800/80 backdrop-blur-md border-r border-white/20 dark:border-gray-700/50 shadow-xl">
+    <div class="flex flex-col w-80 bg-white dark:bg-gray-800 border-r border-gray-200 dark:border-gray-700">
 		<!-- Header -->
-		<div class="p-6 border-b border-white/20 dark:border-gray-700/50">
+        <div class="p-6 border-b border-gray-200 dark:border-gray-700">
 			<div class="flex items-center justify-between">
 				<div class="flex items-center space-x-3">
-					<div class="w-10 h-10 bg-gradient-to-r from-blue-600 to-purple-600 rounded-xl flex items-center justify-center">
+                    <div class="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center">
 						<svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"></path>
 						</svg>
 					</div>
-					<h1 class="text-xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">AI Chat</h1>
+                    <h1 class="text-xl font-semibold text-gray-900 dark:text-gray-100">AI Chat</h1>
 				</div>
 				<button
 					on:click={startNewChat}
-					class="group px-4 py-2 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white rounded-xl text-sm font-medium transition-all duration-300 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 flex items-center space-x-2"
+                    class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-sm font-medium transition-colors flex items-center space-x-2"
 				>
 					<svg class="w-4 h-4 group-hover:scale-110 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 						<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
@@ -658,19 +741,27 @@
 		</div>
 		
 		<!-- Conversations List -->
-		<div class="flex-1 overflow-y-auto p-6">
-			<div class="flex items-center justify-between mb-4">
+        <div class="flex-1 overflow-y-auto p-6">
+		<div class="flex items-center justify-between mb-4">
 				<h2 class="text-sm font-medium text-gray-600 dark:text-gray-400 flex items-center">
 					<svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 						<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path>
 					</svg>
 					Recent Conversations
 				</h2>
-				<div class="flex items-center space-x-2">
+        <div class="flex items-center space-x-2">
+					<!-- Search/filter input -->
+					<input
+						type="text"
+						bind:value={conversationQuery}
+						placeholder="Search conversations..."
+                        class="px-3 py-2 text-sm rounded-md bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
+						aria-label="Search conversations"
+					/>
 					<button
 						on:click={loadConversations}
 						disabled={refreshingConversations}
-						class="p-2 rounded-lg hover:bg-white/50 dark:hover:bg-gray-700/50 transition-colors duration-200 group disabled:opacity-50 disabled:cursor-not-allowed"
+                        class="p-2 rounded-md hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
 						title="Refresh conversations"
 					>
 						{#if refreshingConversations}
@@ -683,28 +774,7 @@
 							</svg>
 						{/if}
 					</button>
-					<button
-						on:click={async () => {
-							try {
-								const response = await fetch('/api/debug/conversations');
-								const result = await response.json();
-								if (response.ok) {
-									alert(`📊 Database Status:\n\nConversations: ${result.conversationCount}\nMessages: ${result.messageCount}\n\nConversation IDs:\n${result.conversations.map((c: any) => c.id).join('\n')}`);
-								} else {
-									alert(`❌ Error: ${result.error}`);
-								}
-							} catch (error) {
-								alert(`❌ Error: ${error instanceof Error ? error.message : 'Unknown error'}`);
-							}
-						}}
-						class="p-2 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors duration-200 group"
-						title="Check database status"
-						aria-label="Check database status"
-					>
-						<svg class="w-4 h-4 text-gray-500 dark:text-gray-400 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
-						</svg>
-					</button>
+                    
 					{#if conversations.length > 0}
 						<button
 							on:click={() => {
@@ -715,7 +785,7 @@
 									messages = [];
 								}
 							}}
-							class="p-2 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors duration-200 group"
+                            class="p-2 rounded-md hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors duration-200"
 							title="Clear conversations list"
 							aria-label="Clear conversations list"
 						>
@@ -741,7 +811,7 @@
 									}
 								}
 							}}
-							class="p-2 rounded-lg hover:bg-red-100 dark:hover:bg-red-900/30 transition-colors duration-200 group"
+                            class="p-2 rounded-md hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors duration-200"
 							title="Delete all conversations from database"
 							aria-label="Delete all conversations from database"
 						>
@@ -750,7 +820,8 @@
 							</svg>
 						</button>
 					{/if}
-				</div>
+            </div>
+            
 			</div>
 			{#if conversations.length === 0}
 				<div class="text-center py-8">
@@ -764,13 +835,19 @@
 				</div>
 			{:else}
 				<div class="space-y-2">
-					{#each conversations as conversation}
+					{#each conversations.filter(c => !conversationQuery || c.title.toLowerCase().includes(conversationQuery.toLowerCase())) as conversation}
 						<button
 							on:click={() => loadConversation(conversation)}
 							class="group w-full text-left p-4 rounded-xl hover:bg-white/50 dark:hover:bg-gray-700/50 transition-all duration-300 border border-transparent hover:border-white/20 dark:hover:border-gray-600/50 hover:shadow-lg
 								{selectedConversation?.id === conversation.id ? 'bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 border-blue-200 dark:border-blue-800 shadow-lg' : ''}"
 						>
-							<div class="font-medium text-sm truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">{conversation.title}</div>
+					<div class="font-medium text-sm truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+						{#if hasFileTag(conversation.title)}
+							<span class="mr-1" aria-label="File conversation">📄</span>{cleanTitle(conversation.title)}
+						{:else}
+							{conversation.title}
+						{/if}
+					</div>
 							<div class="text-xs text-gray-500 dark:text-gray-400 mt-1 flex items-center">
 								<svg class="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 									<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
@@ -805,32 +882,42 @@
 	<!-- Main Chat Area -->
 	<div class="flex-1 flex flex-col">
 		<!-- Header -->
-		<header class="flex items-center justify-between p-6 bg-white/80 dark:bg-gray-800/80 backdrop-blur-md border-b border-white/20 dark:border-gray-700/50 shadow-lg">
+        <header class="flex items-center justify-between p-6 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
 			<div class="flex items-center space-x-4">
-				<div class="w-12 h-12 bg-gradient-to-r from-purple-600 to-blue-600 rounded-2xl flex items-center justify-center">
+                <div class="w-12 h-12 bg-blue-600 rounded-xl flex items-center justify-center">
 					<svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 						<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path>
 					</svg>
 				</div>
 				<div>
-					<h1 class="text-xl font-bold bg-gradient-to-r from-purple-600 to-blue-600 bg-clip-text text-transparent">AI Assistant</h1>
+                    <h1 class="text-xl font-semibold text-gray-900 dark:text-gray-100">AI Assistant</h1>
 					<p class="text-sm text-gray-600 dark:text-gray-400">Powered by Google Gemini</p>
 				</div>
 			</div>
-			<div class="flex items-center space-x-4">
+            <div class="flex items-center space-x-4">
 				<ThemeToggle />
 				<span class="text-sm text-gray-600 dark:text-gray-400">Welcome, {data.session.user.name || data.session.user.email}</span>
-				<a href="/dashboard" class="group inline-flex items-center px-4 py-2 text-blue-600 hover:text-blue-700 text-sm font-medium transition-colors">
+                <a href="/dashboard" class="inline-flex items-center px-4 py-2 text-blue-600 hover:text-blue-700 text-sm font-medium transition-colors">
 					<svg class="w-4 h-4 mr-2 group-hover:-translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 						<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
 					</svg>
 					Back to Dashboard
 				</a>
+                <!-- Branch tree launcher (keeps sidebar unchanged) -->
+                {#if selectedConversation}
+                <button
+                    class="px-3 py-2 text-sm rounded-md border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/40"
+                    on:click={() => showBranchTree = true}
+                    aria-label="Open branches"
+                >
+                    Branches
+                </button>
+                {/if}
 			</div>
 		</header>
 		
 		<!-- Messages -->
-		<div class="flex-1 overflow-y-auto p-6 space-y-6">
+    <div id="main-chat" class="flex-1 overflow-y-auto p-6 space-y-6" tabindex="-1" aria-label="Chat messages">
 			{#if messages.length === 0}
 				<!-- Empty State -->
 				<div class="flex flex-col items-center justify-center h-full text-center">
@@ -874,14 +961,14 @@
 			{#if isLoading}
 				<div class="flex justify-start animate-pulse">
 					<div class="flex max-w-3xl flex-row space-x-4">
-						<div class="flex-shrink-0">
-							<div class="w-10 h-10 bg-gradient-to-r from-purple-600 to-blue-600 rounded-2xl flex items-center justify-center shadow-lg">
+                    <div class="flex-shrink-0">
+                            <div class="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center">
 								<svg class="w-5 h-5 text-white animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 									<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
 								</svg>
 							</div>
 						</div>
-						<div class="bg-white/90 dark:bg-gray-800/90 backdrop-blur-sm rounded-2xl px-6 py-4 shadow-xl border border-white/20 dark:border-gray-700/50">
+                        <div class="bg-white dark:bg-gray-800 rounded-xl px-6 py-4 border border-gray-200 dark:border-gray-700">
 							<div class="flex items-center space-x-2">
 								<div class="flex space-x-1">
 									<div class="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style="animation-delay: 0ms"></div>
@@ -897,8 +984,8 @@
 			
 			<!-- Error message -->
 			{#if error}
-				<div class="flex justify-center">
-					<div class="bg-red-50/90 dark:bg-red-900/20 backdrop-blur-sm border border-red-200 dark:border-red-800 rounded-2xl px-6 py-4 max-w-md shadow-xl">
+                <div class="flex justify-center">
+                    <div class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl px-6 py-4 max-w-md">
 						<div class="flex items-center">
 							<svg class="w-5 h-5 text-red-400 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 								<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
@@ -912,8 +999,34 @@
 			<div bind:this={messagesEnd}></div>
 		</div>
 		
+ {#if showBranchTree}
+   <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50" role="dialog" aria-modal="true">
+     <div class="bg-white dark:bg-gray-800 rounded-xl shadow-2xl p-4">
+       <div class="flex items-center justify-between mb-2">
+         <h3 class="text-sm font-semibold text-gray-800 dark:text-gray-200">Branches</h3>
+         <button class="p-2 rounded hover:bg-gray-100 dark:hover:bg-gray-700" on:click={() => showBranchTree = false} aria-label="Close">
+           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+         </button>
+       </div>
+       <BranchTree {messages} on:switchVersion={async (e: CustomEvent) => {
+         const targetId = e.detail?.targetMessageId as string | undefined;
+         if (!targetId) return;
+         try {
+           const res = await fetch(`/api/messages/${targetId}/versions`, {
+             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ targetMessageId: targetId })
+           });
+           if (res.ok && currentConversationId) {
+             await loadConversation({ id: currentConversationId, title: selectedConversation?.title || 'Chat', createdAt: selectedConversation?.createdAt || new Date(), updatedAt: new Date() });
+             showBranchTree = false;
+           }
+         } catch {}
+       }} />
+     </div>
+   </div>
+ {/if}
+
 		<!-- Input Area -->
-		<div class="p-6 bg-white/80 dark:bg-gray-800/80 backdrop-blur-md border-t border-white/20 dark:border-gray-700/50 shadow-lg">
+        <div class="p-6 bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700">
 			<!-- File Upload Section -->
 			{#if showFileUpload}
 				<div class="mb-4">
@@ -930,15 +1043,15 @@
 				<div class="mb-4 space-y-2">
 					{#each uploadedFiles as file}
 						<div class="flex items-center space-x-2">
-							<FileAttachment
+                            <FileAttachment
 								fileName={file.fileName}
 								fileSize={file.fileSize}
 								fileType={file.fileType}
-								status={file.status}
+                                status={file.status === 'uploaded' ? 'completed' : file.status}
 								progress={file.progress}
 								error={file.error}
 							/>
-							{#if file.status === 'completed'}
+                            {#if file.status === 'uploaded'}
 								<button
 									on:click={() => removeUploadedFile(file.id)}
 									class="text-gray-400 hover:text-red-500 transition-colors"
@@ -961,7 +1074,7 @@
 					type="button"
 					on:click={toggleFileUpload}
 					disabled={isLoading || uploadingFile}
-					class="flex-shrink-0 px-3 py-4 text-gray-500 hover:text-blue-600 dark:hover:text-blue-400 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    class="flex-shrink-0 px-3 py-4 text-gray-500 hover:text-blue-600 dark:hover:text-blue-400 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
 					title={showFileUpload ? 'Hide file upload' : 'Upload file'}
 				>
 					{#if showFileUpload}
@@ -982,14 +1095,14 @@
 						on:keydown={handleKeyDown}
 						placeholder="Type your message here..."
 						disabled={isLoading || uploadingFile}
-						class="w-full px-6 py-4 border border-gray-200 dark:border-gray-600 rounded-2xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none dark:bg-gray-700 dark:text-white bg-white/50 dark:bg-gray-800/50 backdrop-blur-sm shadow-lg hover:shadow-xl transition-all duration-300 placeholder-gray-400 dark:placeholder-gray-500"
+                    class="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none dark:bg-gray-700 dark:text-white bg-white placeholder-gray-400 dark:placeholder-gray-500"
 						rows="1"
 					></textarea>
 				</div>
 				<button
 					type="submit"
 					disabled={isLoading || !input.trim() || uploadingFile}
-					class="group px-6 py-4 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white rounded-2xl focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-300 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 disabled:transform-none"
+                    class="px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
 				>
 					{#if isLoading}
 						<svg class="w-5 h-5 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">

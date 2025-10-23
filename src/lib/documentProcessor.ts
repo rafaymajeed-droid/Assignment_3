@@ -4,7 +4,7 @@
  */
 
 import { db } from '$lib/db';
-import { documents, chunks, embeddings } from '$lib/schema';
+import { documents, chunks, embeddings, users } from '$lib/schema';
 import { nanoid } from 'nanoid';
 import { env } from '$lib/env';
 import { eq, sql } from 'drizzle-orm';
@@ -76,17 +76,19 @@ export class DocumentProcessingService {
 		const documentId = nanoid();
 		try {
 			// 1. Create document record
-			await db.insert(documents).values({
-				id: documentId,
-				userId,
-				fileName: metadata.fileName,
-				// Persist raw text content for text uploads; satisfies DB schemas that require it
-				content: content,
-				fileSize: metadata.fileSize,
-				mimeType: metadata.mimeType,
-				createdAt: metadata.uploadedAt,
-				updatedAt: metadata.uploadedAt
-			});
+            await db.insert(documents).values({
+                id: documentId,
+                userId,
+                fileName: metadata.fileName,
+                content: content,
+                filePath: metadata.fileName, // storing name as path for .txt uploads
+                fileSize: metadata.fileSize,
+                mimeType: metadata.mimeType,
+                uploadedAt: metadata.uploadedAt,
+                status: 'processing',
+                createdAt: metadata.uploadedAt,
+                updatedAt: metadata.uploadedAt
+            });
 
 			// 2. Chunk the document
 			const documentChunks = this.chunkDocument(content, documentId);
@@ -98,13 +100,14 @@ export class DocumentProcessingService {
 			const embeddingData: EmbeddingData[] = [];
 			for (const chunk of documentChunks) {
 				try {
-					const vector = await this.generateEmbedding(chunk.content);
-					embeddingData.push({
-						id: nanoid(),
-						chunkId: chunk.id,
-						vector,
-						model: 'all-MiniLM-L6-v2'
-					});
+                    const vector = await this.generateEmbedding(chunk.content);
+                    embeddingData.push({
+                        id: nanoid(),
+                        chunkId: chunk.id,
+                        vector,
+                        modelName: 'all-MiniLM-L6-v2',
+                        modelVersion: '1'
+                    } as any);
 				} catch (error) {
 					console.error(`Failed to generate embedding for chunk ${chunk.id}:`, error);
 					// Continue with other chunks even if one fails
@@ -112,17 +115,27 @@ export class DocumentProcessingService {
 			}
 
 			// 5. Store embeddings
-			if (embeddingData.length > 0) {
-				await db.insert(embeddings).values(embeddingData);
-			}
+            if (embeddingData.length > 0) {
+                // If pgvector is not available locally, store vector as string
+                try {
+                    await db.insert(embeddings).values(embeddingData as any);
+                } catch (e) {
+                    console.warn('Embedding insert failed with native vector type, falling back to text storage');
+                    const fallback = embeddingData.map((e) => ({
+                        ...e,
+                        vector: JSON.stringify(e.vector)
+                    })) as any;
+                    await db.insert(embeddings).values(fallback);
+                }
+            }
 
 			// 6. Update document status
 			await db.update(documents)
-				.set({ 
-					status: 'processed',
-					processedAt: new Date(),
-					updatedAt: new Date()
-				})
+                .set({ 
+                    status: 'processed',
+                    processedAt: new Date(),
+                    updatedAt: new Date()
+                })
 				.where(eq(documents.id, documentId));
 
 			return {
@@ -136,12 +149,12 @@ export class DocumentProcessingService {
 			
 			// Update document status to error
 			try {
-				await db.update(documents)
-					.set({ 
-						status: 'error',
-						updatedAt: new Date()
-					})
-					.where(eq(documents.id, documentId));
+                await db.update(documents)
+                    .set({ 
+                        status: 'error',
+                        updatedAt: new Date()
+                    })
+                    .where(eq(documents.id, documentId));
 			} catch (updateError) {
 				console.error('Failed to update document status:', updateError);
 			}
@@ -293,6 +306,17 @@ export class DocumentProcessingService {
 		try {
 			// Generate embedding for query
 			const queryEmbedding = await this.generateEmbedding(queryText);
+			
+			// Format the embedding array as a PostgreSQL vector string
+			const vectorString = `[${queryEmbedding.join(',')}]`;
+
+			// Check if user is admin - if so, allow access to all documents
+			const user = await db.select({ role: users.role })
+				.from(users)
+				.where(eq(users.id, userId))
+				.limit(1);
+
+			const isAdmin = user.length > 0 && user[0].role === 'admin';
 
 			// Search for similar chunks using vector similarity
 			const results = await db.select({
@@ -300,13 +324,13 @@ export class DocumentProcessingService {
 				fileName: documents.fileName,
 				chunkContent: chunks.content,
 				chunkIndex: chunks.chunkIndex,
-				similarity: sql<number>`1 - (${embeddings.vector} <-> ${queryEmbedding}::vector)`
+				similarity: sql<number>`1 - (${embeddings.vector} <-> ${vectorString}::vector)`
 			})
 			.from(embeddings)
 			.innerJoin(chunks, eq(embeddings.chunkId, chunks.id))
 			.innerJoin(documents, eq(chunks.documentId, documents.id))
-			.where(eq(documents.userId, userId))
-			.orderBy(sql`${embeddings.vector} <-> ${queryEmbedding}::vector`)
+			.where(isAdmin ? sql`1=1` : eq(documents.userId, userId))
+			.orderBy(sql`${embeddings.vector} <-> ${vectorString}::vector`)
 			.limit(limit);
 
 			return results;
